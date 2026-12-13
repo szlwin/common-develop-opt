@@ -33,6 +33,33 @@ python3 -m venv /absolute/path/to/skill-venv
 /absolute/path/to/skill-venv/bin/python -m pip install -r skills/common-develop-opt/requirements.txt
 ```
 
+### Windows (PowerShell)
+
+For a global installation, place the complete `common-develop-opt` folder under
+`$HOME\.codex\skills`. Move any previous copy outside the skills directory
+before replacing it. Keep the virtual environment outside the package so its
+files do not affect the manifest.
+
+```powershell
+$Skill = Join-Path $HOME '.codex\skills\common-develop-opt'
+$Venv = Join-Path $HOME '.codex\skill-envs\common-develop-opt'
+py -3 -m venv $Venv
+$Python = Join-Path $Venv 'Scripts\python.exe'
+& $Python -m pip install -r "$Skill\requirements.txt"
+& $Python -X utf8 "$Skill\scripts\check_skill.py" -g ProjectManagerAgent --json
+& $Python -X utf8 "$Skill\scripts\quality_gate.py" -g ProjectManagerAgent --profile full --json
+```
+
+If you already have a Python environment with the dependencies, set
+`$Python` to that interpreter and run the two checks directly. Windows task
+validation commands use the system command shell (normally `cmd.exe`).
+Write commands for that shell even when starting the Skill from PowerShell.
+
+Check `summary.skippedUnitTests` in the full report. Windows error 1314 means
+the account could not create a symbolic link. For complete coverage, rerun
+the suite in an environment that permits symlinks, such as a Windows machine
+with Developer Mode enabled. Normal Skill use does not require this permission.
+
 ## Run from the repository
 
 From the repository root, prefix executable paths with `skills/common-develop-opt/`:

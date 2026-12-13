@@ -5,7 +5,6 @@ import argparse
 import copy
 import hashlib
 import json
-import os
 import re
 from pathlib import Path
 from typing import Any
@@ -468,7 +467,7 @@ def _prepare_amendment_document(
         "preserved_evidence_ids": preserved_evidence_ids,
         "invalidated_evidence_ids": invalidated_evidence_ids,
         "impact_plan_digest": impact_digest,
-        "impact_plan_path": os.path.relpath(impact_snapshot, task_dir),
+        "impact_plan_path": impact_snapshot.relative_to(task_dir).as_posix(),
         "canonical_file": canonical.relative_to(task_dir.parent.parent.resolve()).as_posix(),
         "amendment_no": amendment_no,
         "canonical_document_digest": "",

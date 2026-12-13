@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
 from pathlib import Path
 from typing import Any, Mapping
 
@@ -148,7 +147,7 @@ def build_archive_output(root: Path, args: Any, plan: dict, records: list[dict],
         lines += ["以下门禁不适用或经授权跳过，不代表验证通过：", ""]
         lines += [f"- {key}：{value}" for key, value in waived.items()]
         lines.append("")
-    lines += [f"- [{Path(ref).name}]({os.path.relpath(root / ref, page.parent)})" for ref in documents]
+    lines += [f"- {document_portal._relative_link(page, root / ref, Path(ref).name)}" for ref in documents]
     lines += ["", "[审计记录引用](archive_manifest.json) · [机器校验结果](archive_gate_result.json)", ""]
     payloads[page] = "\n".join(lines).encode("utf-8")
     document_portal.validate_payloads(

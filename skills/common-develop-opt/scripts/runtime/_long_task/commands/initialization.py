@@ -5,6 +5,7 @@ import copy
 import hashlib
 import json
 import re
+import shlex
 import sys
 from document_core import agent_context
 from runtime import work_mode
@@ -36,6 +37,24 @@ def command_init(args: argparse.Namespace) -> int:
     if task_dir.exists() and any(task_dir.iterdir()) and (not args.reuse):
         print(f'ERROR: {task_dir} already exists and is not empty; use --reuse', file=sys.stderr)
         return 1
+    from runtime._long_task.state_access import runtime_state, load_task_history
+    repair_entry = False
+    if args.reuse:
+        if not task_events.event_path(task_dir).is_file():
+            raise ValueError('task_events.jsonl is required when reusing an existing task')
+        if not storage.path(task_dir, 'plan').exists():
+            existing = runtime_state(task_dir)
+            history = load_task_history(task_dir)
+            intake_path = task_dir / 'request_intake.json'
+            intake = request_intake.load(intake_path) if intake_path.is_file() else {}
+            entry = intake.get('entryPhase') or PHASES[0]
+            artifact = (existing.get('artifact_revisions') or {}).get(entry) or {}
+            if (existing.get('current_phase') != entry
+                    or artifact.get('status') != 'PENDING' or artifact.get('iteration_no') != 1
+                    or history.get('attempts') or history.get('task_runtime')
+                    or any(o.get('status') != 'SKIPPED' for o in history.get('outcomes', []))):
+                raise ValueError('cannot reconstruct missing execution plan after lifecycle activity; restore the original plan')
+            repair_entry = True
     task_dir.mkdir(parents=True, exist_ok=True)
     storage.ensure_project_marker(Path(args.doc_root))
     work_path = work_mode.ensure_work_file(Path(args.doc_root), args.version)
@@ -85,11 +104,61 @@ def command_init(args: argparse.Namespace) -> int:
     if intake_arg:
         intake_document = request_intake.load(Path(intake_arg))
         request_intake.bind_to_task(task_dir, intake_document, agent=agent)
+    if not args.reuse or repair_entry:
+        # Intake can change the entry phase (e.g. simple optimization).
+        # Seed only the entry task, never invent downstream implementation work.
+        initial = runtime_state(task_dir)
+        storage.write_json(canonical['plan'], build_entry_execution_plan(task_dir, initial))
     from runtime import current_manifest
     current_manifest.sync_manifest(task_dir)
     storage.assert_new_project(task_dir)
     print(task_dir)
     return 0
+
+
+def build_entry_execution_plan(task_dir: Path, state: dict[str, Any]) -> dict[str, Any]:
+    """Create static entry work; attempts and approvals remain ledger-owned."""
+    phase = str(state['current_phase'])
+    definition = PHASE_DEFINITIONS[phase]
+    artifact = state['artifact_revisions'][phase]
+    target = str(state['target_id'])
+    task_id = f"TASK-{target}-{phase.upper().replace('_', '-')}"
+    intake_path = task_dir / 'request_intake.json'
+    intake = request_intake.load(intake_path) if intake_path.is_file() else {}
+    objective = str(intake.get('originalInput') or target)
+    version = str(state['version'])
+    # Initial confirmation may write its own draft. Production file scope and
+    # business acceptance must be specified from project facts, not guessed.
+    allowed = ([f'version/{version}/requirement/{target}/requirement_confirmation.md']
+               if phase == 'requirement_confirmation' else [])
+    from runtime._long_task.phase_policy import phase_predecessors
+    from runtime._long_task.architecture_gate import expected_required_reviewers
+    minimal = bool((state.get('work_mode') or {}).get('minimal'))
+    script = Path(__file__).resolve().parents[3] / 'long_task.py'
+    command = (f'python3 {shlex.quote(str(script))} validate '
+               f'-g {definition["ownerAgent"]} --task-dir {shlex.quote(str(task_dir.resolve()))} --json')
+    item = {
+        'id': task_id, 'logical_task_id': task_id,
+        'feature_id': str(intake.get('relatedFeature') or ''),
+        'iteration_id': artifact['iteration_id'], 'iteration_no': artifact['iteration_no'],
+        'supersedes_iteration_id': '', 'revision_reason': 'initial entry execution specification',
+        'title': f'{phase}: {target}', 'objective': objective, 'phase': phase,
+        'owner_agent': definition['ownerAgent'],
+        'reviewer_agents': sorted(expected_required_reviewers(phase, state, minimal=minimal)),
+        'depends_on': [],
+        'input_revisions': {p: state['artifact_revisions'][p]['revision']
+                            for p in phase_predecessors(phase, minimal)},
+        'allowed_files': allowed, 'acceptance_trace_ids': [],
+        'flow_refs': [], 'flow_step_refs': [], 'risk_triggers': [],
+        'validation_commands': [command],
+        'expected_results': ['Complete the entry-phase artifact for: ' + objective],
+        'stop_conditions': [
+            'Resolve missing project facts, business acceptance traces and file scope before publication',
+            'Stop on scope expansion or open P0/P1 findings',
+        ],
+        'max_attempts': 3,
+    }
+    return {'schema_version': 1, 'tasks': [item]}
 
 
 def build_initial_task_state(

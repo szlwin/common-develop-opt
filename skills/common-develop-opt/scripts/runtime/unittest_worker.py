@@ -63,6 +63,9 @@ def descendant_pids(root_pid: int) -> set[int]:
 
 def terminate_descendants(root_pid: int | None = None) -> None:
     """Terminate only helper descendants created by this unittest worker."""
+    # Neither the /proc/ps lookup nor POSIX process signals apply to Windows.
+    if os.name != "posix":
+        return
     owner = os.getpid() if root_pid is None else root_pid
     descendants = descendant_pids(owner)
     for sig in (signal.SIGTERM, signal.SIGKILL):
@@ -82,6 +85,9 @@ def run_targets(targets: Iterable[str], *, quiet: bool = False) -> int:
         return 2
     suite = unittest.defaultTestLoader.loadTestsFromNames(names)
     result = unittest.TextTestRunner(verbosity=1 if quiet else 2).run(suite)
+    if quiet:
+        for case, reason in result.skipped:
+            print(f"SKIPPED {case.id()}: {reason}", file=sys.stderr)
     return 0 if result.wasSuccessful() else 1
 
 

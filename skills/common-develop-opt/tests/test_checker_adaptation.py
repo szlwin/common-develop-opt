@@ -6,6 +6,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from internal.symlinks import symlink_or_skip
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -94,21 +95,23 @@ with tempfile.TemporaryDirectory() as d:
         self.assertEqual(0, run.returncode, run.stdout + run.stderr)
 
     def test_layout_rejects_missing_implementation_and_external_alias(self):
-        self.probe('''
-import tempfile
-from pathlib import Path
-from unittest.mock import patch
-from checks._check_skill import layout
-with tempfile.TemporaryDirectory() as d:
- root=Path(d);(root/'scripts').mkdir()
- entry=root/'scripts/entry.py';entry.write_text('from compat_adapter import execute')
- with patch.object(layout,'ROOT',root):
-  for expected in ('ADAPTER_IMPLEMENTATION_MISSING','CHECK_PATH_OUTSIDE_PACKAGE'):
-   try: layout.checked_path(entry)
-   except ValueError as e: assert expected in str(e),str(e)
-   else: raise AssertionError(expected)
-   entry.unlink();entry.symlink_to('/etc/hosts')
-''')
+        from unittest.mock import patch
+        with patch.object(sys, 'path', [str(ROOT / 'scripts'), *sys.path]):
+            from checks._check_skill import layout
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / 'package'
+            (root / 'scripts').mkdir(parents=True)
+            entry = root / 'scripts/entry.py'
+            entry.write_text('from compat_adapter import execute', encoding='utf-8')
+            with patch.object(layout, 'ROOT', root):
+                with self.assertRaisesRegex(ValueError, 'ADAPTER_IMPLEMENTATION_MISSING'):
+                    layout.checked_path(entry)
+                external = root.parent / 'external.py'
+                external.touch()
+                entry.unlink()
+                symlink_or_skip(entry, external)
+                with self.assertRaisesRegex(ValueError, 'CHECK_PATH_OUTSIDE_PACKAGE'):
+                    layout.checked_path(entry)
 
     def test_missing_detail_and_duplicate_stable_ids_are_rejected(self):
         self.probe('''

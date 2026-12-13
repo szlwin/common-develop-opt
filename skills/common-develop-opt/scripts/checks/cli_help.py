@@ -328,10 +328,24 @@ def catalog_for_script(script: str, command: str = "") -> dict[str, Any]:
     return parser_catalog(parser, script_path=path, command=command, module=module)
 
 
+def _help_environment() -> dict[str, str]:
+    """Test CLI bootstrapping without losing dependencies installed via PYTHONPATH."""
+    env = os.environ.copy()
+    env["PYTHONIOENCODING"] = "utf-8"
+    entries = env.pop("PYTHONPATH", "").split(os.pathsep)
+    bootstrap = {ROOT, ROOT / "scripts", ROOT / "tests"}
+    dependencies = [Path(entry).resolve() for entry in entries if entry]
+    external = [str(path) for path in dependencies if path not in bootstrap]
+    if external:
+        env["PYTHONPATH"] = os.pathsep.join(external)
+    return env
+
+
 def validate_declared_help() -> dict[str, Any]:
     """Execute top-level and subcommand help for every declared CLI."""
     checks: list[dict[str, Any]] = []
     errors: list[str] = []
+    env = _help_environment()
     for path in declared_cli_paths():
         absolute = ROOT / path
         try:
@@ -350,13 +364,11 @@ def validate_declared_help() -> dict[str, Any]:
         invocations = [[sys.executable, str(absolute), "-h"]]
         invocations.extend([sys.executable, str(absolute), name, "-h"] for name in commands)
         for invocation in invocations:
-            env = dict(os.environ)
-            env.pop("PYTHONPATH", None)
             completed = subprocess.run(
                 invocation,
                 cwd=ROOT,
                 env=env,
-                text=True,
+                encoding="utf-8",
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
                 check=False,

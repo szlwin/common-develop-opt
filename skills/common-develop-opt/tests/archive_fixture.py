@@ -309,6 +309,10 @@ class ArchiveFixture(unittest.TestCase):
         )
         state_document, state = merge_docs.long_task.read_task_state_cache(task_dir)
         outcomes = merge_docs.long_task.load_task_history(task_dir)["outcomes"]
+        # This scenario covers only the single entry task seeded by command_init.
+        (entry_task,) = merge_docs.long_task.runtime_tasks(task_dir)
+        self.assertEqual(1, len(entry_task["expected_results"]))
+        result_ref = f"{entry_task['id']}#expected_results/0"
         traceability = [{
             "id": self.scenario.trace_id,
             "description": "archive gate fixture trace",
@@ -320,7 +324,7 @@ class ArchiveFixture(unittest.TestCase):
             "test_case_ids": ["CASE-ARCHIVE-001"],
             "contract_refs": ["api.yaml#fixture"],
             "implementation_refs": ["src/archive_fixture.py"],
-            "plan_task_ids": ["PLAN-ARCHIVE-FIXTURE"],
+            "plan_task_ids": [entry_task["id"]],
             "verification_evidence_ids": [],
             "verified_by_agents": ["TestEvidenceReviewAgent"],
             "impact_required": False,
@@ -516,7 +520,8 @@ class ArchiveFixture(unittest.TestCase):
         acceptance_evidence = merge_docs.long_task.evidence.register_evidence(
             task_dir, agent="CompletionVerificationAgent", evidence_type="test_ref",
             ref=str(acceptance_file.relative_to(task_dir)), revision=completion_revision,
-            phase="completion_verification", scope_refs=["archive gate passes", self.scenario.trace_id],
+            phase="completion_verification",
+            scope_refs=["archive gate passes", self.scenario.trace_id, result_ref],
         )
         traceability[0]["verification_evidence_ids"] = [acceptance_evidence["evidence_id"]]
         traceability_path.write_text(
@@ -529,7 +534,7 @@ class ArchiveFixture(unittest.TestCase):
             "statement": "archive gate passes", "type": "TEST_CASE",
             "phase": "completion_verification", "revision": completion_revision, "blocking": True,
             "status": "VERIFIED", "parameters": {"test_case_id": "archive gate passes", "expected_status": "PASSED"},
-            "source_refs": [f"traceability.json#{self.scenario.trace_id}"],
+            "source_refs": [f"traceability.json#{self.scenario.trace_id}", result_ref],
             "evidence_ids": [acceptance_evidence["evidence_id"]],
             "verified_by_agent": "CompletionVerificationAgent",
             "verified_at": "2026-07-11T11:50:00+08:00", "reason": "",

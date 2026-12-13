@@ -115,7 +115,7 @@ def run_and_register(
             command,
             cwd=str(Path(cwd).resolve()),
             shell=True,
-            executable="/bin/bash",
+            executable=None if os.name == "nt" else "/bin/bash",
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE if capture_stderr else subprocess.STDOUT,
             timeout=timeout,

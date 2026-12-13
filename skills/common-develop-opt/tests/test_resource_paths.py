@@ -5,6 +5,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+from internal.symlinks import symlink_or_skip
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
@@ -73,17 +74,18 @@ class ResourcePathTests(unittest.TestCase):
         self.catalog['entries'][0]['target'] = '../outside'; self.save()
         with self.assertRaises(ValueError): paths.catalog_map(self.root, 'assets')
         self.catalog['entries'][0]['target'] = 'assets/runtime/example.schema.json'; self.save()
-        (self.root / 'assets/other.json').symlink_to(self.target)
+        symlink_or_skip(self.root / 'assets/other.json', self.target)
         with self.assertRaisesRegex(ValueError, 'UNDECLARED_RESOURCE_ALIAS'):
             paths.resource_path('assets/other.json', root=self.root)
 
     def test_unknown_path_cannot_traverse_directory_alias(self):
-        (self.root / 'assets/old').symlink_to(self.root / 'assets/runtime', target_is_directory=True)
+        symlink_or_skip(self.root / 'assets/old', self.root / 'assets/runtime', target_is_directory=True)
         with self.assertRaisesRegex(ValueError, 'UNDECLARED_RESOURCE_ALIAS'):
             paths.resource_path('assets/old/example.schema.json', root=self.root)
 
     def test_formal_target_may_not_be_symlink(self):
-        self.target.unlink(); self.target.symlink_to(self.root / 'missing')
+        self.target.unlink()
+        symlink_or_skip(self.target, self.root / 'missing')
         with self.assertRaisesRegex(ValueError, 'NONFORMAL_TARGET'):
             paths.catalog_map(self.root, 'assets')
 

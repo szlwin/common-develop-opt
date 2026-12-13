@@ -9,6 +9,7 @@ import io
 import json
 import tempfile
 import unittest
+from internal.symlinks import symlink_or_skip
 from pathlib import Path
 from unittest import mock
 
@@ -782,7 +783,7 @@ class AmendmentTests(unittest.TestCase):
         external_file.write_text("external\n", encoding="utf-8")
         real_doc = doc_root.with_name("doc-real")
         doc_root.rename(real_doc)
-        doc_root.symlink_to(external, target_is_directory=True)
+        symlink_or_skip(doc_root, external, target_is_directory=True)
         with self.assertRaisesRegex(ValueError, "canonical requirement tree.*symbolic link"):
             canonical_file_path(
                 self.task_dir,
@@ -797,12 +798,12 @@ class AmendmentTests(unittest.TestCase):
         doc_root = self.doc_root / "version" / "V_TEST" / "requirement"
         external = Path(self.temp.name) / "external-doc"
         external.mkdir()
-        (doc_root / "UNREFERENCED").symlink_to(external, target_is_directory=True)
+        symlink_or_skip(doc_root / "UNREFERENCED", external, target_is_directory=True)
         errors, _, _, _ = long_task.validate_task(self.task_dir)
         self.assertTrue(any("canonical requirement tree contains unsupported symbolic link" in error for error in errors))
 
         (doc_root / "UNREFERENCED").unlink()
-        (doc_root / "DANGLING").symlink_to(Path(self.temp.name) / "missing-doc", target_is_directory=True)
+        symlink_or_skip(doc_root / "DANGLING", Path(self.temp.name) / "missing-doc", target_is_directory=True)
         errors, _, _, _ = long_task.validate_task(self.task_dir)
         self.assertTrue(any("canonical requirement tree contains unsupported symbolic link" in error for error in errors))
 
@@ -814,7 +815,7 @@ class AmendmentTests(unittest.TestCase):
         snapshot_root.rename(real_root)
         external = Path(self.temp.name) / "external-amendments"
         external.mkdir()
-        snapshot_root.symlink_to(external, target_is_directory=True)
+        symlink_or_skip(snapshot_root, external, target_is_directory=True)
         errors = validate_amendment_record(
             self.task_dir,
             amendment,
@@ -828,8 +829,8 @@ class AmendmentTests(unittest.TestCase):
     def test_symlinked_impact_snapshot_child_is_rejected(self) -> None:
         snapshot_root = self.task_dir / "history" / "amendments"
         snapshot_root.mkdir(parents=True, exist_ok=True)
-        (snapshot_root / "EXTERNAL").symlink_to(
-            Path(self.temp.name) / "missing-amendments", target_is_directory=True
+        symlink_or_skip(
+            snapshot_root / "EXTERNAL", Path(self.temp.name) / "missing-amendments", target_is_directory=True
         )
         errors, _, _, _ = long_task.validate_task(self.task_dir)
         self.assertTrue(any(
@@ -1074,8 +1075,8 @@ class AmendmentTests(unittest.TestCase):
     def test_external_symlink_loops_return_structured_errors(self) -> None:
         loop_a = Path(self.temp.name) / "loop-a"
         loop_b = Path(self.temp.name) / "loop-b"
-        loop_a.symlink_to(loop_b)
-        loop_b.symlink_to(loop_a)
+        symlink_or_skip(loop_a, loop_b)
+        symlink_or_skip(loop_b, loop_a)
         try:
             self._write_impact_plan(task_dir=loop_a)
             before = self._tracked_bytes()
@@ -1105,8 +1106,8 @@ class AmendmentTests(unittest.TestCase):
     def test_impact_plan_symlink_loop_is_a_structured_lifecycle_error(self) -> None:
         loop_a = Path(self.temp.name) / "impact-plan-a"
         loop_b = Path(self.temp.name) / "impact-plan-b"
-        loop_a.symlink_to(loop_b)
-        loop_b.symlink_to(loop_a)
+        symlink_or_skip(loop_a, loop_b)
+        symlink_or_skip(loop_b, loop_a)
         try:
             with self.assertRaisesRegex(LifecycleError, "impact plan is invalid"):
                 long_task.command_amend_phase(self._args(impact_plan=str(loop_a)))

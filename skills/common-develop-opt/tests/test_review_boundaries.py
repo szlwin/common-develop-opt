@@ -6,6 +6,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from internal.symlinks import symlink_or_skip
 from pathlib import Path
 
 SCRIPTS = Path(__file__).resolve().parents[1] / 'scripts'
@@ -36,10 +37,10 @@ class ReviewBoundaryTests(unittest.TestCase):
                 before = path.read_bytes()
                 self.assertEqual('REVIEW_OUTPUT_REJECTED', self.submit(filename)['code'])
                 self.assertEqual(before, path.read_bytes())
-        for kind in ('symlink', 'hardlink'):
+        for kind in ('hardlink', 'symlink'):
             alias = self.root / kind
             if kind == 'symlink':
-                alias.symlink_to(self.root/'source.json')
+                symlink_or_skip(alias, self.root/'source.json')
             else:
                 os.link(self.root/'source.json', alias)
             self.assertEqual('REVIEW_OUTPUT_REJECTED', self.submit(kind)['code'])
@@ -131,7 +132,7 @@ class ReviewBoundaryTests(unittest.TestCase):
         for alias in ('./source.json', 'source-link.json'):
             with self.subTest(alias=alias):
                 if alias == 'source-link.json':
-                    (self.root/alias).symlink_to(self.root/'source.json')
+                    symlink_or_skip(self.root/alias, self.root/'source.json')
                 current = copy.deepcopy(self.current)
                 current['sourceFiles'] = [alias]
                 path = self.root/'current.json'

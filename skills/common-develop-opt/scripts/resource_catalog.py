@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from pathlib import Path, PureWindowsPath
+from pathlib import Path, PurePosixPath, PureWindowsPath
 
 INDEX_PATH = 'assets/resource-index.json'
 CATALOGS = {'assets': 'assets/asset-catalog.json', 'references': 'references/reference-catalog.json'}
@@ -16,7 +16,7 @@ def digest(value):
 def safe_relative(value):
     if not isinstance(value, str) or not value or '\\' in value:
         raise ValueError(f'invalid package resource path: {value!r}')
-    path = Path(value.split('#', 1)[0])
+    path = PurePosixPath(value.split('#', 1)[0])
     if not path.parts or path.is_absolute() or PureWindowsPath(str(path)).drive or '..' in path.parts:
         raise ValueError(f'invalid package resource path: {value!r}')
     return path.as_posix()

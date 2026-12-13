@@ -32,7 +32,7 @@ def discover(root, profile, changed=None, expected_graph=None, session=None):
             # explicitly so related declarations cannot silently disappear.
             for entry in scope.rglob('*'):
                 if entry.is_symlink():
-                    raise ValueError('DISCOVERY_SYMLINK_UNSUPPORTED: ' + str(entry.relative_to(root)))
+                    raise ValueError('DISCOVERY_SYMLINK_UNSUPPORTED: ' + entry.relative_to(root).as_posix())
                 if entry.is_file() and entry.name.endswith(SUFFIXES):
                     paths.add(entry.resolve())
         if len(paths) > profile.get('maxDeclarations', 10000):

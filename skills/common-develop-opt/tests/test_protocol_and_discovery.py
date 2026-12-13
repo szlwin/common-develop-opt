@@ -6,6 +6,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from internal.symlinks import symlink_or_skip
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'scripts'))
 from artifact_identity import identity
 from dependency_graph import inspect
@@ -111,7 +112,7 @@ class ProtocolAndDiscoveryTests(unittest.TestCase):
     def test_profile_escape_limits_and_symlink_are_rejected(self):
         for profile in (dict(self.profile,roots=['../outside']),dict(self.profile,maxDeclarations=1),dict(self.profile,requiredArtifactIds=[])):
             self.assertEqual('UNKNOWN',discover(self.root,profile)['status'])
-        (self.root/'current/link').symlink_to(self.root/'data',target_is_directory=True)
+        symlink_or_skip(self.root / 'current/link', self.root / 'data', target_is_directory=True)
         self.assertEqual('UNKNOWN',discover(self.root,self.profile)['status'])
 
     def test_document_tree_without_declarations_is_explicitly_unsupported(self):

@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from internal.symlinks import symlink_or_skip
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 from artifact_identity import identity, compare
@@ -165,7 +166,7 @@ class ArtifactConsistencyTests(unittest.TestCase):
     def test_path_escape_and_symlink(self):
         self.assertEqual('FAILED',resolve(self.root,'../escape.json')['status'])
         self.put('x','data')
-        (self.root/'link').symlink_to(self.root.parent)
+        symlink_or_skip(self.root / 'link', self.root.parent, target_is_directory=True)
         self.assertEqual('FAILED',identity(dict(self.spec,inputs=[{'path':'link/outside'}]),self.root)['status'])
 
     def test_graph_missing_identities_never_current(self):
@@ -203,7 +204,8 @@ class ArtifactConsistencyTests(unittest.TestCase):
 
     def test_output_cannot_overwrite_inputs_or_source(self):
         with self.assertRaises(ValueError): write_json({},self.root/'req.md',[self.root])
-        link=self.root/'report-link'; link.symlink_to(self.root/'req.md')
+        link = self.root / 'report-link'
+        symlink_or_skip(link, self.root / 'req.md')
         with self.assertRaises(ValueError): write_json({},link,[self.root/'req.md'])
 
     def test_output_hardlinks_never_modify_input_inode(self):

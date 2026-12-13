@@ -105,7 +105,7 @@ def check_classified_resources(result: CheckResult):
     source_map = ROOT / 'ai/source-map.json'
     if source_map.is_file():
         try:
-            source = json.loads(source_map.read_text())
+            source = json.loads(source_map.read_text(encoding='utf-8'))
             groups = {'package': [], 'projectTemplate': [], 'command': [], 'description': []}
             for key, target in source.get('authoritativeSources', {}).items():
                 if not isinstance(target, str):
@@ -139,7 +139,7 @@ def check_classified_resources(result: CheckResult):
         if resolved in seen:
             continue
         seen.add(resolved)
-        text = re.sub(r'```.*?```', '', resolved.read_text(), flags=re.S)
+        text = re.sub(r'```.*?```', '', resolved.read_text(encoding='utf-8'), flags=re.S)
         text = re.sub(r'`+[^`\n]*`+', '', text)
         for target in re.findall(r'\]\(([^)]+)\)', text):
             target = target.strip('<>')

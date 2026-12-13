@@ -176,6 +176,24 @@ class DocumentArchiveMatrixTests(ArchiveFixture):
         self.assertIn('stale', result[2] + result[3])
         self.assertEqual(before, self.snapshot())
 
+    def test_archive_rejects_unmapped_entry_result_without_writes(self):
+        self.prepare()
+        (entry_task,) = merge_docs.long_task.runtime_tasks(self.task_dir)
+        result_ref = f"{entry_task['id']}#expected_results/0"
+        acceptance = merge_docs.long_task.acceptance
+        document = acceptance.load_document(self.task_dir)
+        sources = document["assertions"][0]["source_refs"]
+        sources.remove(result_ref)
+        self.assertIn(f"traceability.json#{self.scenario.trace_id}", sources)
+        acceptance.save_document(self.task_dir, document)
+
+        before = self.snapshot()
+        code, _, out, err = self.archive('--apply')
+        self.assertNotEqual(0, code)
+        self.assertIn("expected_results without structured assertions", out + err)
+        self.assertIn(result_ref, out + err)
+        self.assertEqual(before, self.snapshot())
+
     def test_archive_rejects_missing_evidence_without_writes(self):
         plan = self.prepare()
         gate = next(gate for gate in plan['archiveGate']['gates'].values() if gate['status'] == 'PASSED')

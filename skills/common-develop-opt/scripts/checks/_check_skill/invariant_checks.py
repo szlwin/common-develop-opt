@@ -88,9 +88,9 @@ def _json_value_type(value: Any) -> str:
 def _contract_display_path(path: Path) -> str:
     """Render a contract path relative to the active skill root."""
     try:
-        return os.path.relpath(str(path), str(ROOT))
+        return path.relative_to(ROOT).as_posix()
     except ValueError:
-        return str(path)
+        return path.as_posix()
 
 
 def _safe_contract_path(raw_path: Any, result: CheckResult, invariant_id: str) -> Path | None:
@@ -148,7 +148,7 @@ def _check_contract_field(
         try:
             loaded = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError) as exc:
-            result.errors.append(f"doc invariant {invariant_id} cannot load contract {path.relative_to(ROOT)}: {exc}")
+            result.errors.append(f"doc invariant {invariant_id} cannot load contract {_contract_display_path(path)}: {exc}")
             return False
         if not isinstance(loaded, (dict, list)):
             result.errors.append(f"doc invariant {invariant_id} contract must contain a JSON object or array")
@@ -274,9 +274,9 @@ def check_doc_invariant_drift(result: CheckResult) -> None:
     active_docs: dict[str, str] = {}
     for path in active_paths:
         try:
-            active_docs[str(path.relative_to(ROOT))] = read_check_text(path, encoding="utf-8")
+            active_docs[path.relative_to(ROOT).as_posix()] = read_check_text(path, encoding="utf-8")
         except OSError as exc:
-            result.errors.append(f"cannot read active document {path.relative_to(ROOT)}: {exc}")
+            result.errors.append(f"cannot read active document {_contract_display_path(path)}: {exc}")
     ids: set[str] = set()
     owners: dict[str, int] = {}
     checked = 0
@@ -300,7 +300,7 @@ def check_doc_invariant_drift(result: CheckResult) -> None:
         if len(result.errors) == before:
             contract_checks += 1
     result.details["docInvariantDrift"] = {
-        "registry": str(REGISTRY_PATH.relative_to(ROOT)),
+        "registry": REGISTRY_PATH.relative_to(ROOT).as_posix(),
         "invariants": checked,
         "activeDocuments": len(active_docs),
         "owners": owners,

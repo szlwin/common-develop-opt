@@ -445,6 +445,10 @@ def summarize_steps(steps: list[dict[str, Any]]) -> dict[str, Any]:
         "failedSteps": sum(step.get("status") == "FAILED" for step in steps),
         "timedOutSteps": sum(step.get("status") == "TIMEOUT" for step in steps),
         "unitTestModules": len(unit_modules),
+        "skippedUnitTests": [
+            line for step in unit_steps for line in step["output"].splitlines()
+            if line.startswith("SKIPPED ")
+        ],
         "unitTestCases": sum(int(step.get("testCaseCount") or 0) for step in unit_steps),
         "totalDurationMs": round(sum(float(step.get("durationMs") or 0.0) for step in steps), 3),
         "slowestSteps": slowest,
@@ -474,6 +478,9 @@ def _main(argv: list[str] | None = None) -> int:
         steps[-1]["errors"] = cleanup_before["errors"]
     env = os.environ.copy()
     env["PYTHONDONTWRITEBYTECODE"] = "1"
+    # The gate's output files and the packaged fixtures are UTF-8 on every OS.
+    env["PYTHONUTF8"] = "1"
+    env["PYTHONIOENCODING"] = "utf-8"
     # Test subprocesses must not inherit the notebook kernel marker. In this
     # environment that marker triggers unrelated runtime preheating on every
     # Python startup and can make otherwise fast unittest modules stall.

@@ -102,9 +102,9 @@ def inspect_baseline(repo: Path | None = None, baseline_tag: str | None = None, 
                     for p in package_root.rglob('*') if p.is_file() and p.name != 'FILE_MANIFEST.sha256'
                     and not manifest.is_transient_file(p)}
         manifest_path = package_root / 'FILE_MANIFEST.sha256'
-        diff = manifest.manifest_diff(manifest_path.read_text() if manifest_path.exists() else '', expected)
+        diff = manifest.manifest_diff(manifest_path.read_text(encoding='utf-8') if manifest_path.exists() else '', expected)
         errors = validate_identity(package_root, profile=profile)
-        outside = [str(p.relative_to(package_root)) for p in package_root.rglob('*')
+        outside = [p.relative_to(package_root).as_posix() for p in package_root.rglob('*')
                    if p.is_symlink() and not p.resolve().is_relative_to(package_root.resolve())]
         clean = not errors and not outside and not any(diff.values())
         return {'status': 'DEVELOPMENT_CLEAN' if clean else 'DEVELOPMENT_INVALID',

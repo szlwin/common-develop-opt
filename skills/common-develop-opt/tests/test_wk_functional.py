@@ -196,7 +196,7 @@ class RejectPathTests(MatrixFixture):
         self.assertEqual(2, caught.exception.code)
 
     def test_begin_reports_required_agent_and_legal_actions(self) -> None:
-        code, payload, _, _ = run_wk(["begin", "-g", OWNER, "--task-dir", str(self.task_dir), "--apply"])
+        code, payload, _, _ = run_wk(["begin", "-g", AGENT, "--task-dir", str(self.task_dir), "--apply"])
         self.assertEqual(2, code)
         # A blocked begin must always answer with structured guidance: the
         # owning agent plus a machine-usable next action, whichever projection
@@ -244,7 +244,9 @@ class IdempotencyTests(MatrixFixture):
         argv = ["begin", "-g", OWNER, "--task-dir", str(self.task_dir), "--apply"]
         first = run_wk(argv)[1]
         second = run_wk(argv)[1]
-        self.assertEqual(first, second)
+        self.assertFalse(first["resumed"])
+        self.assertTrue(second["resumed"])
+        self.assertEqual(first["attempt"]["attemptId"], second["attempt"]["attempt_id"])
 
     def test_repeat_start_apply_is_fail_closed_and_never_duplicates(self) -> None:
         # The deterministic content-addressed task id makes a repeated apply a
@@ -282,3 +284,113 @@ class RecoveryTests(MatrixFixture):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class NativeBootstrapTests(unittest.TestCase):
+    """Exercise actual CLI handoff without injecting a fixture task plan."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory(prefix="native bootstrap ")
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name) / "project_doc"
+
+    def start(self):
+        code, result, out, err = run_wk([
+            "start", "-g", AGENT, "--doc-root", str(self.root),
+            "--version", "V_TEST", "-f", "Create a native requirement task",
+            "--classification", "new-requirement", "--apply",
+        ])
+        self.assertEqual(0, code, err or out)
+        self.task = Path(result["taskDir"])
+        return result
+
+    def run_long(self, command, *args, agent="RequirementConfirmationAgent"):
+        import subprocess
+        result = subprocess.run([
+            sys.executable, str(Path(wk.__file__).parent / "long_task.py"),
+            command, "-g", agent, "--task-dir", str(self.task), *args, "--json",
+        ], capture_output=True, text=True)
+        return result.returncode, json.loads(result.stdout or result.stderr)
+
+    def test_start_begin_context_and_attempt_without_manual_plan(self):
+        import shlex
+        from runtime import long_task
+        self.start()
+        self.assertTrue((self.task / "task_plan.json").is_file())
+        plan_bytes = (self.task / "task_plan.json").read_bytes()
+        code, begin, _, err = run_wk(["begin", "-g", AGENT, "--task-dir", str(self.task)])
+        self.assertEqual(0, code, err)
+        command = shlex.split(begin["recommendedCommand"])
+        self.assertIn("--task-id", command)
+        task_id = command[command.index("--task-id") + 1]
+        code, context = self.run_long("task-context", "--task-id", task_id)
+        self.assertEqual(0, code, context)
+        self.assertEqual("RequirementConfirmationAgent", context["task"]["ownerAgent"])
+        code, started = self.run_long("start-attempt", "--task-id", task_id)
+        self.assertEqual(0, code, started)
+        self.assertEqual("RUNNING", started["status"])
+        for _ in range(2):
+            code, resumed, _, err = run_wk([
+                "begin", "-g", "RequirementConfirmationAgent", "--task-dir", str(self.task), "--apply",
+            ])
+            self.assertEqual(0, code, err or resumed)
+            self.assertTrue(resumed["resumed"])
+        self.assertEqual(plan_bytes, (self.task / "task_plan.json").read_bytes())
+        history = long_task.load_task_history(self.task)
+        self.assertEqual(1, len(history["attempts"]))
+        self.assertEqual([], history["outcomes"])
+        self.assertEqual([], long_task.validate_task(self.task)[0])
+
+    def test_owner_begin_starts_but_pm_cannot_start_or_finalize(self):
+        from runtime import long_task
+        self.start()
+        before = (self.task / "task_events.jsonl").read_bytes()
+        code, _, _, _ = run_wk(["begin", "-g", AGENT, "--task-dir", str(self.task), "--apply"])
+        self.assertNotEqual(0, code)
+        self.assertEqual(before, (self.task / "task_events.jsonl").read_bytes())
+        code, started, _, err = run_wk([
+            "begin", "-g", "RequirementConfirmationAgent", "--task-dir", str(self.task), "--apply",
+        ])
+        self.assertEqual(0, code, err or started)
+        self.assertFalse(started["resumed"])
+        code, result = self.run_long("finalize-phase", agent=AGENT)
+        self.assertNotEqual(0, code, result)
+        self.assertEqual([], long_task.load_task_history(self.task)["outcomes"])
+
+    def reuse(self):
+        import subprocess
+        return subprocess.run([
+            sys.executable, str(Path(wk.__file__).parent / "long_task.py"),
+            "init", "-g", AGENT, "--doc-root", str(self.root), "--version", "V_TEST",
+            "--target", self.task.name, "--reuse", "--json",
+        ], capture_output=True, text=True)
+
+    def test_reuse_repairs_only_pristine_missing_plan_and_preserves_existing(self):
+        self.start()
+        plan = self.task / "task_plan.json"
+        plan_bytes = plan.read_bytes()
+        ledger = (self.task / "task_events.jsonl").read_bytes()
+        plan.unlink()  # Simulate a task created by the old initializer.
+        result = self.reuse()
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual(plan_bytes, plan.read_bytes())
+        self.assertEqual(ledger, (self.task / "task_events.jsonl").read_bytes())
+        self.assertEqual(0, self.reuse().returncode)
+        self.assertEqual(plan_bytes, plan.read_bytes())
+        code, started, _, err = run_wk([
+            "begin", "-g", "RequirementConfirmationAgent", "--task-dir", str(self.task), "--apply",
+        ])
+        self.assertEqual(0, code, err or started)
+        plan.unlink()  # An executed task must never be reconstructed from intake.
+        before = {p: p.read_bytes() for p in self.task.rglob("*") if p.is_file()}
+        result = self.reuse()
+        self.assertNotEqual(0, result.returncode)
+        self.assertFalse(plan.exists())
+        self.assertEqual(before, {p: p.read_bytes() for p in self.task.rglob("*") if p.is_file()})
+
+    def test_missing_plan_does_not_advertise_invalid_executable_command(self):
+        self.start()
+        (self.task / "task_plan.json").unlink()
+        code, result, _, _ = run_wk(["begin", "-g", AGENT, "--task-dir", str(self.task)])
+        self.assertEqual([], result["actionPlan"])
+        self.assertIn("TASK_ID", result["requiredInputs"])

@@ -851,8 +851,8 @@ def _recommended_from_decision(decision: dict[str, Any], task_dir: Path, agent: 
                        f"--task-dir {shlex.quote(str(task_dir))} --task-id {shlex.quote(selected['id'])}")
         elif selected:
             command = command.replace("{TASK_ID}", shlex.quote(selected["id"]))
-        else:
-            command = command.replace(" --task-id {TASK_ID}", "")
+        # Missing plan tasks keep an explicit selector placeholder. Omitting
+        # the required flag would falsely advertise an executable command.
     result = {
         "currentGate": decision.get("currentPhase") or decision.get("currentState"),
         "classification": classification,

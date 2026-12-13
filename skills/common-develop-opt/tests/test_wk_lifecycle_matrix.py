@@ -4,22 +4,27 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import os
+import shlex
 import sys
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from attempt_fixture import AttemptFixture
 from test_wk_functional import run_wk
 from runtime import long_task
-from runtime._long_task import task_events
+from runtime._long_task import command_evidence, task_events
 from runtime._long_task.command_evidence import run_and_register
 
 
 class LifecycleMatrixTests(AttemptFixture):
     def setUp(self):
         super().setUp()
-        self.command = 'python3 -c "print(42)"'
+        python = f'"{sys.executable}"' if os.name == "nt" else shlex.quote(sys.executable)
+        self.command = f'{python} -c "print(42)"'
         self._set_validation_command(self.command)
 
     def cli(self, command, *args, agent="DevelopAgent"):
@@ -40,13 +45,16 @@ class LifecycleMatrixTests(AttemptFixture):
         for name in ("current_manifest.json", "ai_context.json"):
             (self.task_dir / "cache" / name).unlink(missing_ok=True)
 
-    def execute(self):
-        self.attempt = self._start()
-        result = run_and_register(
+    def run_validation(self):
+        return run_and_register(
             self.task_dir, agent="DevelopAgent", command=self.command, revision="DEV-R01",
             phase="development", cwd=self.task_dir, mutation_scope="taskFacts", timeout=10,
             scope_refs=["DEV-1"], attempt_id=self.attempt, declared_commands=[self.command],
         )
+
+    def execute(self):
+        self.attempt = self._start()
+        result = self.run_validation()
         self.result = self.task_dir / result["commandResultRef"]
 
     def record(self, **changes):
@@ -86,6 +94,21 @@ class LifecycleMatrixTests(AttemptFixture):
         self.assertEqual(2, code)
         self.assertEqual("REQUEST_INTAKE_INVALID", result["reasonCode"])
         self.assertEqual(before, self.snapshot())
+
+    def test_validation_uses_the_platform_shell_without_rewriting_the_command(self):
+        self.attempt = self._start()
+        for platform, shell in (("nt", None), ("posix", "/bin/bash")):
+            system = SimpleNamespace(name=platform, environ=os.environ)
+            with self.subTest(platform=platform), patch.object(command_evidence, "os", system), patch.object(
+                command_evidence.subprocess, "run",
+            ) as run, patch.object(command_evidence, "_persist_result"):
+                run.return_value.returncode = 0
+                self.run_validation()
+                run.assert_called_once()
+                self.assertEqual((self.command,), run.call_args.args)
+                self.assertIs(run.call_args.kwargs["shell"], True)
+                self.assertEqual(shell, run.call_args.kwargs["executable"])
+                self.assertEqual(10, run.call_args.kwargs["timeout"])
 
     def test_record_result_writes_once_and_recovers(self):
         self.execute()

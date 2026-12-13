@@ -8,6 +8,7 @@ import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import unittest
+from internal.symlinks import symlink_or_skip
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
@@ -105,7 +106,7 @@ class ResourceIndexTests(unittest.TestCase):
 
     def test_selected_target_symlink_is_rejected_after_warmup(self):
         self.lookup(); self.target.unlink()
-        self.target.symlink_to(self.root / 'references/core/a.md')
+        symlink_or_skip(self.target, self.root / 'references/core/a.md')
         with self.assertRaisesRegex(ValueError, 'ALIAS'): self.lookup()
 
     def test_target_content_drift_is_detected_by_full_gate(self):
