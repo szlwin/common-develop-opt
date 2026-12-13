@@ -1,0 +1,96 @@
+"""Run the public CLI from a blank project without importing repository fixtures."""
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+
+class InstalledHandoffTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.project = Path(tmp.name).resolve() / "订单 服务"
+        self.project.mkdir()
+        self.skill = self.project.parent / "安装 目录"
+        shutil.copytree(Path(__file__).resolve().parents[1], self.skill,
+                        ignore=shutil.ignore_patterns("__pycache__", ".pytest_cache", ".git"))
+        self.shell = os.environ.get("WK_SHELL", "cmd" if os.name == "nt" else "bash")
+        self.pwsh = shutil.which("pwsh")
+        # No python/python3 launcher on PATH. Keep the real interpreter and dependencies.
+        git = Path(shutil.which("git"))
+        tools = self.project.parent / "bin"
+        if os.name == "nt":
+            tools = git.parent
+        else:
+            tools.mkdir()
+            (tools / "git").symlink_to(git)
+        self.env = dict(os.environ, PATH=str(tools), PYTHONUTF8="1")
+        self.start = ["start", "--doc-root", str(self.project / "project_doc"),
+                      "--version", "V_TEST", "-f", "订单列表按状态筛选"]
+
+    def execute(self, args, *, code=0, shell=False):
+        result = subprocess.run(args, cwd=self.project, env=self.env, shell=shell,
+                                capture_output=True, encoding="utf-8", timeout=60)
+        self.assertEqual(code, result.returncode, (result.stderr + result.stdout)[:1200])
+        return json.loads(result.stdout)
+
+    def wk(self, *args, code=0):
+        return self.execute([sys.executable, str(self.skill / "scripts/wk.py"), *args, "--json"], code=code)
+
+    def copy_command(self, command):
+        self.assertIn(sys.executable, command)
+        self.assertIn(str(self.skill / "scripts"), command)
+        if self.shell == "cmd":
+            return self.execute(command, shell=True)
+        if self.shell == "powershell":
+            return self.execute([self.pwsh, "-NoProfile", "-NonInteractive", "-Command", command])
+        return self.execute(["/bin/bash", "-c", command])
+
+    def test_missing_classification_has_no_action(self):
+        blocked = self.wk(*self.start, code=2)
+        self.assertEqual("BLOCKED", blocked["status"])
+        self.assertIn("classification", blocked["requiredInputs"])
+        self.assertIn("--classification", blocked["reason"])
+        self.assertFalse(blocked["decisionGuide"].get("nextCommand"))
+        self.assertEqual([], blocked["actionPlan"])
+        self.assertFalse(Path(blocked["taskDir"]).exists())
+
+    def test_copy_commands_validate_and_resume_twice(self):
+        args = [*self.start, "--classification", "new-requirement"]
+        preview = self.wk(*args)
+        self.assertEqual("PREVIEW", preview["status"])
+        self.assertFalse(Path(preview["taskDir"]).exists())
+        created = self.wk(*args, "--apply")
+        self.assertEqual("CREATED", created["status"])
+        task = created["taskDir"]
+        begin = self.copy_command(created["recommendedCommand"])
+        self.assertEqual("READY", begin["status"])
+        owner = begin["requiredAgent"]
+        self.assertEqual("RequirementConfirmationAgent", owner)
+        self.assertEqual(begin["actionPlan"][0]["command"], begin["recommendedCommand"])
+        started = self.copy_command(begin["recommendedCommand"])
+        self.assertEqual("RUNNING", started["status"])
+        attempt = started["attemptId"]
+        context = ["--task-dir", task, "-g", owner, "--apply"]
+        finish = self.wk("finish", *context, "--revision", "REQ-R01", code=2)
+        # Validation is recorded, but no one has finished or approved this attempt.
+        self.assertEqual("ACTIVE_ATTEMPT", finish["reasonCode"])
+        validation, = finish["validationResults"]
+        self.assertEqual(("PASSED", 0), (validation["status"], validation["exitCode"]))
+        registration = validation["registration"]
+        self.assertEqual(("RECORDED", attempt), (registration["status"], registration["attemptId"]))
+        ledger = Path(task) / "task_events.jsonl"
+        before = ledger.read_bytes()
+        for _ in range(2):
+            resumed = self.wk("begin", *context)
+            self.assertTrue(resumed["resumed"])
+            self.assertEqual(attempt, resumed["attempt"]["attempt_id"])
+            self.assertEqual([validation["evidenceId"]], resumed["attempt"]["command_evidence_ids"])
+            self.assertEqual(before, ledger.read_bytes())
+        print(f"{self.shell} {attempt} {validation['evidenceId']} REQ-R01 PASSED resumed=2")

@@ -5,10 +5,10 @@ import copy
 import hashlib
 import json
 import re
-import shlex
 import sys
 from document_core import agent_context
 from runtime import work_mode
+from runtime._wk.command_paths import render_command, validation_argv
 from runtime import doc_layout
 from document_core import evidence
 from runtime import work_record
@@ -134,9 +134,7 @@ def build_entry_execution_plan(task_dir: Path, state: dict[str, Any]) -> dict[st
     from runtime._long_task.phase_policy import phase_predecessors
     from runtime._long_task.architecture_gate import expected_required_reviewers
     minimal = bool((state.get('work_mode') or {}).get('minimal'))
-    script = Path(__file__).resolve().parents[3] / 'long_task.py'
-    command = (f'python3 {shlex.quote(str(script))} validate '
-               f'-g {definition["ownerAgent"]} --task-dir {shlex.quote(str(task_dir.resolve()))} --json')
+    command = render_command(validation_argv(task_dir, definition["ownerAgent"]))
     item = {
         'id': task_id, 'logical_task_id': task_id,
         'feature_id': str(intake.get('relatedFeature') or ''),

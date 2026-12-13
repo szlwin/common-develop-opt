@@ -14,16 +14,24 @@ if str(_SCRIPTS) not in sys.path:
 
 # The canonical parser and dispatcher own the public command surface; the
 # handler registry resolves every command before dispatch (see wk_handlers).
-from document_core import wk_dispatcher, wk_handlers
+try:
+    from document_core import wk_dispatcher, wk_handlers
 
-# Established runtime pieces still referenced by the entry contract: the
-# facade provides the patched-callback command implementations, argv
-# normalization, the error boundary types and the public module surface.
-from runtime import wk as _runtime
-from runtime.error_catalog import SkillError, emit_cli_error
-from runtime.request_intake import RequestIntakeError
-from runtime.work_mode import WorkModeError
-from document_core.agent_context import AgentAuthorizationError
+    # Established runtime pieces still referenced by the entry contract: the
+    # facade provides the patched-callback command implementations, argv
+    # normalization, the error boundary types and the public module surface.
+    from runtime import wk as _runtime
+    from runtime.error_catalog import SkillError, emit_cli_error
+    from runtime.request_intake import RequestIntakeError
+    from runtime.work_mode import WorkModeError
+    from document_core.agent_context import AgentAuthorizationError
+except ImportError as exc:
+    if __name__ != "__main__":
+        raise
+    print(f"wk 启动失败，当前 Python 为 {sys.executable}，{exc}", file=sys.stderr)
+    from runtime._wk.installation import pip_command
+    print("请检查安装包是否完整。若缺少依赖，请运行", pip_command(), file=sys.stderr)
+    raise SystemExit(1) from None
 
 
 def build_parser():

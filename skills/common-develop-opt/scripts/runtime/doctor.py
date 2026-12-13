@@ -1,5 +1,6 @@
 """Project/version health checks and explicitly registered safe repairs for wk."""
 from __future__ import annotations
+import shlex
 
 import argparse
 import contextlib
@@ -246,7 +247,7 @@ def inspect(doc_root: Path, version: str, *, agent: str = "ProjectManagerAgent")
     work_path = work_mode.work_path(doc_root, version)
     findings.append(_check(doc_root, "project-root", "项目文档根目录存在"))
     findings.append(_check(version_root, "version-root", "版本目录存在"))
-    findings.append(_check(work_path, "work-file", "work.md 存在", f"python3 scripts/work_mode.py init -g {agent} --doc-root {doc_root} --version {version}"))
+    findings.append(_check(work_path, "work-file", "work.md 存在", f"python3 scripts/work_mode.py init -g {agent} --doc-root {shlex.quote(str(doc_root))} --version {shlex.quote(str(version))}"))
 
     current_mode: work_mode.WorkMode | None = None
     if work_path.is_file():
@@ -254,7 +255,7 @@ def inspect(doc_root: Path, version: str, *, agent: str = "ProjectManagerAgent")
             current_mode = work_mode.validate_work_file(work_path)
             findings.append(_finding("work-mode", "PASSED", "work.md 标记、摘要、分工表和模式策略一致"))
         except (OSError, ValueError) as exc:
-            findings.append(_finding("work-mode", "FAILED", str(exc), code=_error_code(exc, "WORKMODE_VALIDATION_FAILED"), repair_command=f"python3 scripts/work_mode.py validate -g {agent} --doc-root {doc_root} --version {version}"))
+            findings.append(_finding("work-mode", "FAILED", str(exc), code=_error_code(exc, "WORKMODE_VALIDATION_FAILED"), repair_command=f"python3 scripts/work_mode.py validate -g {agent} --doc-root {shlex.quote(str(doc_root))} --version {shlex.quote(str(version))}"))
     else:
         findings.append(_finding("work-mode", "SKIPPED", "缺少 work.md，无法校验工作模式", code="DOCTOR_DEPENDENCY_MISSING"))
 
@@ -272,7 +273,7 @@ def inspect(doc_root: Path, version: str, *, agent: str = "ProjectManagerAgent")
         except (OSError, ValueError, storage.StorageError) as exc:
             errors = [str(exc)]
         if errors:
-            findings.append(_finding(f"task-runtime:{task_id}", "FAILED", "; ".join(errors), code="DOCTOR_TASK_RUNTIME_INVALID", repair_command=f"python3 scripts/long_task.py validate -g {agent} --task-dir {task_dir}"))
+            findings.append(_finding(f"task-runtime:{task_id}", "FAILED", "; ".join(errors), code="DOCTOR_TASK_RUNTIME_INVALID", repair_command=f"python3 scripts/long_task.py validate -g {agent} --task-dir {shlex.quote(str(task_dir))}"))
         else:
             findings.append(_finding(f"task-runtime:{task_id}", "PASSED", "任务事件账本和运行时整体校验通过"))
         if warnings:
@@ -307,7 +308,7 @@ def inspect(doc_root: Path, version: str, *, agent: str = "ProjectManagerAgent")
             mode_keys = ("ref", "digest", "model_code", "page_design", "minimal", "auto", "architecture_review", "git_checkpoint", "git_push", "review_only", "lightweight")
             drift = [key for key in mode_keys if recorded.get(key) != actual.get(key)]
             mode_sync_ok = not drift
-            findings.append(_finding(f"task-mode-sync:{task_id}", "PASSED" if mode_sync_ok else "DRIFT", "work.md 当前模式与 task runtime 一致" if mode_sync_ok else f"work.md 与 task runtime 模式不一致：{', '.join(drift)}", code=None if mode_sync_ok else "DOCTOR_TASK_MODE_DRIFT", repair_command=f"python3 scripts/long_task.py sync-work-mode -g {agent} --task-dir {task_dir}" if not mode_sync_ok else ""))
+            findings.append(_finding(f"task-mode-sync:{task_id}", "PASSED" if mode_sync_ok else "DRIFT", "work.md 当前模式与 task runtime 一致" if mode_sync_ok else f"work.md 与 task runtime 模式不一致：{', '.join(drift)}", code=None if mode_sync_ok else "DOCTOR_TASK_MODE_DRIFT", repair_command=f"python3 scripts/long_task.py sync-work-mode -g {agent} --task-dir {shlex.quote(str(task_dir))}" if not mode_sync_ok else ""))
         except (OSError, ValueError) as exc:
             findings.append(_finding(f"task-mode-sync:{task_id}", "SKIPPED", f"无法比较任务模式：{exc}", code="DOCTOR_DEPENDENCY_MISSING"))
 
@@ -329,9 +330,9 @@ def inspect(doc_root: Path, version: str, *, agent: str = "ProjectManagerAgent")
                 fresh = existing.get("sourceInputDigest") == built.get("sourceInputDigest")
             except (OSError, ValueError):
                 fresh = False
-            findings.append(_finding(f"current-manifest:{task_id}", "PASSED" if fresh else "DRIFT", "current manifest 是最新" if fresh else f"current manifest 已过期：{manifest_path}", code=None if fresh else "DOCTOR_CURRENT_MANIFEST_STALE", repair_command=f"python3 scripts/task_layout.py sync -g {agent} --task-dir {task_dir} --json" if not fresh else ""))
+            findings.append(_finding(f"current-manifest:{task_id}", "PASSED" if fresh else "DRIFT", "current manifest 是最新" if fresh else f"current manifest 已过期：{manifest_path}", code=None if fresh else "DOCTOR_CURRENT_MANIFEST_STALE", repair_command=f"python3 scripts/task_layout.py sync -g {agent} --task-dir {shlex.quote(str(task_dir))} --json" if not fresh else ""))
         else:
-            findings.append(_finding(f"current-manifest:{task_id}", "DRIFT", f"缺少 current manifest：{manifest_path}", code="DOCTOR_CURRENT_MANIFEST_MISSING", repair_command=f"python3 scripts/task_layout.py sync -g {agent} --task-dir {task_dir} --json"))
+            findings.append(_finding(f"current-manifest:{task_id}", "DRIFT", f"缺少 current manifest：{manifest_path}", code="DOCTOR_CURRENT_MANIFEST_MISSING", repair_command=f"python3 scripts/task_layout.py sync -g {agent} --task-dir {shlex.quote(str(task_dir))} --json"))
 
     # Archive-plan is based on generated merge plans from the storage contract;
     # archive_manifest is checked separately as the applied-history index. A
@@ -361,7 +362,7 @@ def inspect(doc_root: Path, version: str, *, agent: str = "ProjectManagerAgent")
             "DRIFT",
             f"归档计划已生成但缺少 archive_manifest.yaml：{archive_manifest}",
             code="DOCTOR_ARCHIVE_MANIFEST_MISSING",
-            repair_command=f"python3 scripts/merge_docs.py init -g {agent} --doc-root {doc_root} --version {version} --module <MODULE>",
+            repair_command=f"python3 scripts/merge_docs.py init -g {agent} --doc-root {shlex.quote(str(doc_root))} --version {shlex.quote(str(version))} --module <MODULE>",
         ))
     else:
         findings.append(_finding(

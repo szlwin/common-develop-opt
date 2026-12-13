@@ -329,7 +329,7 @@ def command_start(args: argparse.Namespace) -> int:
     governance = governance_profile.public_governance_profile(governance_internal)
     intake["governanceRecommendation"] = governance_snapshot
     next_command = _structured_next_command({
-        "recommendedCommand": f"python3 scripts/wk.py begin -g {agent} --task-dir {shlex.quote(str(task_dir))}",
+        "recommendedCommand": f"python3 scripts/wk.py begin -g {agent} --task-dir {shlex.quote(str(task_dir))} --json",
         "requiredAgent": agent,
         "reasonCodes": ["WK_START_CREATED"],
         "allowedCommands": ["wk.begin"],
@@ -368,10 +368,14 @@ def command_start(args: argparse.Namespace) -> int:
         "governanceProfile": governance,
         "decisionGuide": decision_guide,
     }
-    if not args.apply:
-        return emit_result({**preview, "requestIntake": intake}, args, exit_code=2 if intake["workflowProfile"] == "BLOCKED" else 0)
     if intake["workflowProfile"] == "BLOCKED":
-        raise WKError("request intake is BLOCKED; provide project facts and an explicit classification before --apply")
+        reason = "请先确认需求类型，补充 --classification 后再创建任务。"
+        decision_guide.update(currentFacts=reason, nextCommand=None)
+        return emit_result({**preview, "requestIntake": intake, "reason": reason,
+                            "requiredInputs": ["classification"], "actionPlan": [],
+                            "requiresUserDecision": True}, args, exit_code=2)
+    if not args.apply:
+        return emit_result({**preview, "requestIntake": intake}, args)
     if task_dir.exists() and any(task_dir.iterdir()):
         raise WKError(f"task directory already exists and is not empty: {task_dir}")
 
@@ -399,7 +403,7 @@ def command_start(args: argparse.Namespace) -> int:
             "currentPhase": state.get("current_phase"), "warnings": warnings,
             "governanceProfile": governance, "decisionGuide": decision_guide,
             "nextCommand": next_command,
-            "recommendedCommand": f"python3 scripts/wk.py begin -g {agent} --task-dir {shlex.quote(str(task_dir))}",
+            "recommendedCommand": f"python3 scripts/wk.py begin -g {agent} --task-dir {shlex.quote(str(task_dir))} --json",
         }
         return emit_result(payload, args)
     except Exception as original_error:
@@ -760,6 +764,20 @@ def command_status(args: argparse.Namespace) -> int:
 
 def command_doctor(args: argparse.Namespace) -> int:
     agent = agent_context.authorize_command(args, "wk", "doctor")
+    if args.installation:
+        if args.version or args.fix or args.apply:
+            raise WKError("--installation 只检查安装环境，不能与 --version、--fix 或 --apply 一起使用")
+        from runtime._wk import installation
+        payload = installation.inspect(Path(args.project_root or "."), agent)
+        exit_code = int(payload["status"] != "PASSED")
+        if args.json or getattr(args, "_legacy_output", False):
+            return emit_result(payload, args, exit_code=exit_code)
+        for item in payload["checks"]:
+            print(f"[{item['status']}] {item['id']}  {item['message']}")
+        print("复查", payload["recheckCommand"])
+        return exit_code
+    if args.project_root or not args.version:
+        raise WKError("项目诊断需要 --doc-root 和 --version，--project-root 仅用于 --installation")
     if bool(getattr(args, "apply", False)) and not bool(getattr(args, "fix", False)):
         raise WKError(
             "doctor --apply 必须同时指定 --fix；默认 doctor 保持只读",
@@ -813,7 +831,7 @@ def _recommended_from_decision(decision: dict[str, Any], task_dir: Path, agent: 
     elif classification == "ACCEPTANCE_REGISTRATION_REQUIRED":
         revision = str(candidate.get("revision") or "{REVISION}")
         command = (
-            f"python3 {acceptance.__file__} ensure-review -g ProjectManagerAgent "
+            f"python3 scripts/acceptance.py ensure-review -g ProjectManagerAgent "
             f"--task-dir {shlex.quote(str(task_dir))} "
             f"--phase {decision.get('currentPhase') or '{PHASE}'} --revision {shlex.quote(revision)}"
         )
@@ -1654,7 +1672,7 @@ def _step_repair_command(action: str, task_dir: Path, agent: str) -> str:
     if action == "wk.reconcile":
         return f"python3 scripts/wk.py reconcile -g {agent} --task-dir {shlex.quote(str(task_dir))} --apply"
     if action == "acceptance.ensure-review":
-        return f"python3 {acceptance.__file__} ensure-review -g ProjectManagerAgent --task-dir {shlex.quote(str(task_dir))}"
+        return f"python3 scripts/acceptance.py ensure-review -g ProjectManagerAgent --task-dir {shlex.quote(str(task_dir))}"
     if action == "long_task.publish-artifact":
         return f"python3 scripts/long_task.py publish-artifact -g {agent} --task-dir {shlex.quote(str(task_dir))} --attempt-id {{ATTEMPT_ID}}"
     return f"python3 scripts/long_task.py {action.rsplit('.', 1)[-1]} -g {agent} --task-dir {shlex.quote(str(task_dir))}"

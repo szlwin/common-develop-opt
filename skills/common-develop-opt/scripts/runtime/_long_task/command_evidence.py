@@ -14,6 +14,7 @@ from document_core import agent_context
 from document_core import evidence
 from document_core import storage
 from runtime import work_mode
+from runtime._wk.command_paths import internal_validation
 
 from runtime._long_task.record_io import version_root_from_task_dir
 from document_core.common_utils import atomic_write_bytes, atomic_write_text
@@ -110,12 +111,13 @@ def run_and_register(
         )
     started = datetime.now(timezone.utc).isoformat(timespec="milliseconds")
     started_monotonic = time.monotonic()
+    argv = internal_validation(command, task_dir, agent) if declared_commands is not None else None
     try:
         completed = subprocess.run(
-            command,
+            argv or command,
             cwd=str(Path(cwd).resolve()),
-            shell=True,
-            executable=None if os.name == "nt" else "/bin/bash",
+            shell=argv is None,
+            executable=None if argv or os.name == "nt" else "/bin/bash",
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE if capture_stderr else subprocess.STDOUT,
             timeout=timeout,

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Verify one common-develop task and emit token-efficient gate summaries."""
 from __future__ import annotations
+import shlex
 
 import argparse
 import json
@@ -224,42 +225,42 @@ def _diagnostic(error: str, task_dir: Path) -> dict[str, Any]:
         code = "DIGEST_MISMATCH"
         refs.append(_query_read(
             "evidenceRegistry",
-            f"python3 scripts/evidence.py query --task-dir {task_dir} --status ACTIVE --limit 20",
+            f"python3 scripts/evidence.py query --task-dir {shlex.quote(str(task_dir))} --status ACTIVE --limit 20",
             ["phase", "revision", "evidence_id", "status", "limit"],
         ))
     elif "review" in text or "review_result_ref" in text:
         code = "REVIEW_GATE_FAILED"
         refs.append(_query_read(
             "reviewRegistry",
-            f"python3 scripts/manual_review.py show --task-dir {task_dir} --review-result-ref {{REV_ID}}",
+            f"python3 scripts/manual_review.py show --task-dir {shlex.quote(str(task_dir))} --review-result-ref {{REV_ID}}",
             ["review_result_ref", "assertion_id"],
         ))
     elif "trace" in text:
         code = "TRACEABILITY_INVALID"
         refs.append(_query_read(
             "traceability",
-            f"python3 scripts/wk.py context --task-dir {task_dir} --trace-id {{TRACE_ID}}",
+            f"python3 scripts/wk.py context --task-dir {shlex.quote(str(task_dir))} --trace-id {{TRACE_ID}}",
             ["trace_id", "acceptance_id"],
         ))
     elif "acceptance" in text or "assertion" in text:
         code = "ACCEPTANCE_INVALID"
         refs.append(_query_read(
             "acceptance",
-            f"python3 scripts/wk.py context --task-dir {task_dir} --acceptance-id {{ACCEPTANCE_ID}}",
+            f"python3 scripts/wk.py context --task-dir {shlex.quote(str(task_dir))} --acceptance-id {{ACCEPTANCE_ID}}",
             ["acceptance_id", "assertion_id"],
         ))
     elif "risk" in text:
         code = "RISK_GATE_FAILED"
         refs.append(_query_read(
             "taskContext",
-            f"python3 scripts/wk.py context --task-dir {task_dir}",
+            f"python3 scripts/wk.py context --task-dir {shlex.quote(str(task_dir))}",
             ["phase", "blockers", "risk"],
         ))
     elif "work_mode" in text or "work mode" in text:
         code = "WORK_MODE_OUT_OF_SYNC"
         refs.append(_query_read(
             "taskState",
-            f"python3 scripts/wk.py status --task-dir {task_dir} --summary --json",
+            f"python3 scripts/wk.py status --task-dir {shlex.quote(str(task_dir))} --summary --json",
             ["state", "phase", "round", "next_action", "blockers"],
         ))
     elif "invalid_version_docs_directory" in text or "invalid_version_document_directory" in text:
@@ -272,13 +273,13 @@ def _diagnostic(error: str, task_dir: Path) -> dict[str, Any]:
         code = "OPEN_ISSUE_GATE_FAILED"
         refs.append(_query_read(
             "taskState",
-            f"python3 scripts/wk.py status --task-dir {task_dir} --summary --json",
+            f"python3 scripts/wk.py status --task-dir {shlex.quote(str(task_dir))} --summary --json",
             ["state", "phase", "round", "open_issue_ids", "blockers"],
         ))
     if not refs:
         refs.append(_query_read(
             "taskState",
-            f"python3 scripts/wk.py status --task-dir {task_dir} --summary --json",
+            f"python3 scripts/wk.py status --task-dir {shlex.quote(str(task_dir))} --summary --json",
             ["state", "phase", "round", "next_action", "blockers"],
         ))
     return {

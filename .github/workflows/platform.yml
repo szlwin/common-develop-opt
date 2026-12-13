@@ -1,0 +1,107 @@
+name: Installed skill
+
+on:
+  push:
+    branches: [main, codex/phase1-platform]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  PYTHONUTF8: "1"
+  PYTHONDONTWRITEBYTECODE: "1"
+
+jobs:
+  installed:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-latest, shell: bash, terminal: bash}
+          - {os: macos-latest, shell: bash, terminal: bash}
+          - {os: windows-latest, shell: cmd, terminal: cmd}
+          - {os: windows-latest, shell: pwsh, terminal: powershell}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
+    env:
+      WK_SHELL: ${{ matrix.terminal }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install outside the checkout
+        shell: python {0}
+        run: |
+          import os, pathlib, shutil, subprocess, sys, venv
+          root = pathlib.Path(os.environ["RUNNER_TEMP"])
+          skill = root / "安装 目录/common-develop-opt"
+          shutil.copytree("skills/common-develop-opt", skill)
+          (root / "订单 服务").mkdir()
+          env = root / "独立 环境"
+          venv.create(env, with_pip=True)
+          python = env / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+          subprocess.check_call([python, "-m", "pip", "install", "-r", skill / "requirements.txt"])
+          with open(os.environ["GITHUB_PATH"], "a", encoding="utf-8") as out:
+              print(python.parent, file=out)
+      - name: Check installation and run full gate
+        shell: ${{ matrix.shell }}
+        working-directory: ${{ runner.temp }}/订单 服务
+        run: |
+          ${{ matrix.shell == 'cmd' && 'chcp 65001 >nul' || '' }}
+          python "../安装 目录/common-develop-opt/tests/internal/platform_gate.py"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ${{ matrix.os }}-${{ matrix.terminal }}
+          path: ${{ runner.temp }}/订单 服务/reports
+          if-no-files-found: error
+          retention-days: 14
+
+  limited-user:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Exercise link checks as a standard Windows user
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:PUBLIC "wk-limited"
+          New-Item -ItemType Directory -Path $dir
+          Copy-Item skills/common-develop-opt "$dir/skill" -Recurse
+          $user = "wkLimited"
+          $password = ConvertTo-SecureString ("Wk!" + [guid]::NewGuid().ToString()) -AsPlainText -Force
+          New-LocalUser -Name $user -Password $password
+          try {
+            Add-LocalGroupMember -Group Users -Member $user
+            icacls $dir /grant "$($user):(OI)(CI)M"
+            $cred = [pscredential]::new("$env:COMPUTERNAME\$user", $password)
+            $python = (Get-Command python).Source
+            & $python -m pip install -r "$dir/skill/requirements.txt"
+            $log = "$env:RUNNER_TEMP/limited.log"
+            "$env:GITHUB_SHA Windows PowerShell $(& $python --version) $user" | Set-Content $log
+            $process = Start-Process -FilePath $python -Credential $cred -LoadUserProfile -WorkingDirectory $dir -ArgumentList '-X utf8 -m unittest discover -s skill/tests -p test_resource_paths.py -v' -RedirectStandardError "$dir/result.txt" -PassThru -Wait
+            Get-Content "$dir/result.txt" | Tee-Object -FilePath $log -Append
+            if ($process.ExitCode -ne 0) { throw 'Limited user tests failed' }
+            $other = Select-String -Path $log -Pattern '\.\.\. skipped' | Where-Object { $_.Line -notmatch 'WinError 1314' }
+            if ($other) { throw 'Unexpected skip reason' }
+          } finally {
+            Remove-LocalUser -Name $user
+          }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-limited
+          path: ${{ runner.temp }}/limited.log
+          if-no-files-found: error
+          retention-days: 14

@@ -45,11 +45,11 @@ class LifecycleMatrixTests(AttemptFixture):
         for name in ("current_manifest.json", "ai_context.json"):
             (self.task_dir / "cache" / name).unlink(missing_ok=True)
 
-    def run_validation(self):
+    def run_validation(self, *, timeout=10, declared=None):
         return run_and_register(
             self.task_dir, agent="DevelopAgent", command=self.command, revision="DEV-R01",
-            phase="development", cwd=self.task_dir, mutation_scope="taskFacts", timeout=10,
-            scope_refs=["DEV-1"], attempt_id=self.attempt, declared_commands=[self.command],
+            phase="development", cwd=self.task_dir, mutation_scope="taskFacts", timeout=timeout,
+            scope_refs=["DEV-1"], attempt_id=self.attempt, declared_commands=[self.command] if declared is None else declared,
         )
 
     def execute(self):
@@ -109,6 +109,45 @@ class LifecycleMatrixTests(AttemptFixture):
                 self.assertIs(run.call_args.kwargs["shell"], True)
                 self.assertEqual(shell, run.call_args.kwargs["executable"])
                 self.assertEqual(10, run.call_args.kwargs["timeout"])
+
+    def test_undeclared_validation_never_starts(self):
+        self.attempt = self._start()
+        with patch.object(command_evidence.subprocess, "run") as run:
+            with self.assertRaisesRegex(command_evidence.ExecutionEvidenceError, "not declared"):
+                self.run_validation(declared=[])
+            run.assert_not_called()
+
+    def test_timeout_preserves_partial_output(self):
+        self.attempt = self._start()
+        failure = command_evidence.subprocess.TimeoutExpired(self.command, 1, output=b"partial")
+        with patch.object(command_evidence.subprocess, "run", side_effect=failure), patch.object(
+            command_evidence, "_persist_result",
+        ) as persist:
+            self.run_validation(timeout=1)
+        result = persist.call_args.kwargs
+        self.assertTrue(result["timed_out"])
+        self.assertEqual((124, b"partial", 1), (result["returncode"], result["stdout"], result["timeout_seconds"]))
+
+    def test_old_validation_keeps_original_evidence_key(self):
+        from runtime._wk.command_paths import validation_argv
+        argv = validation_argv(self.task_dir, "DevelopAgent")
+        self.command = shlex.join(["python3", *argv[1:]])
+        self._set_validation_command(self.command)
+        self.attempt = self._start()
+        with patch.object(command_evidence.subprocess, "run", wraps=command_evidence.subprocess.run) as run:
+            outcome = self.run_validation()
+        validation = next(c for c in run.call_args_list if c.args[0] == argv)
+        self.assertFalse(validation.kwargs["shell"])
+        self.assertEqual(str(self.task_dir.resolve()), validation.kwargs["cwd"])
+        self.assertEqual(0, outcome["exitCode"])
+        record = long_task.storage.read_json(self.task_dir / outcome["commandResultRef"], default={})
+        self.assertEqual(self.command, record["command"])
+        self.assertEqual(0, self.record_after_restart(outcome))
+
+    def record_after_restart(self, outcome):
+        self.result = self.task_dir / outcome["commandResultRef"]
+        self.recover()
+        return self.record()[0]
 
     def test_record_result_writes_once_and_recovers(self):
         self.execute()

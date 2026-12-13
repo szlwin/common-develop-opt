@@ -4,16 +4,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 import json
 import sys
-import re
-import shlex
-from pathlib import Path
 from typing import Any, TextIO
 
-_SCRIPT_ROOT = Path(__file__).resolve().parents[1]
-_SCRIPT_RE = re.compile(r"^python3 scripts/([A-Za-z_][A-Za-z0-9_]*\.py)(?=\s|$)")
-
-def _bind_command(value: str) -> str:
-    return _SCRIPT_RE.sub(lambda m: "python3 " + shlex.quote(str(_SCRIPT_ROOT / m.group(1))), value, count=1)
+from runtime._wk.command_paths import bind_command as _bind_command
 
 
 @dataclass
