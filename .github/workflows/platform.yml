@@ -38,7 +38,7 @@ jobs:
       - name: Install outside the checkout
         shell: python {0}
         run: |
-          import os, pathlib, shutil, subprocess, sys, venv
+          import os, pathlib, shutil, subprocess, venv
           root = pathlib.Path(os.environ["RUNNER_TEMP"])
           skill = root / "安装 目录/common-develop-opt"
           shutil.copytree("skills/common-develop-opt", skill)
@@ -49,11 +49,24 @@ jobs:
           subprocess.check_call([python, "-m", "pip", "install", "-r", skill / "requirements.txt"])
           with open(os.environ["GITHUB_PATH"], "a", encoding="utf-8") as out:
               print(python.parent, file=out)
-      - name: Check installation and run full gate
-        shell: ${{ matrix.shell }}
+      - name: Check installation and run full gate (cmd)
+        if: matrix.shell == 'cmd'
+        shell: cmd
         working-directory: ${{ runner.temp }}/订单 服务
         run: |
-          ${{ matrix.shell == 'cmd' && 'chcp 65001 >nul' || '' }}
+          chcp 65001 >nul
+          python "../安装 目录/common-develop-opt/tests/internal/platform_gate.py"
+      - name: Check installation and run full gate (pwsh)
+        if: matrix.shell == 'pwsh'
+        shell: pwsh
+        working-directory: ${{ runner.temp }}/订单 服务
+        run: |
+          python "../安装 目录/common-develop-opt/tests/internal/platform_gate.py"
+      - name: Check installation and run full gate (bash)
+        if: matrix.shell == 'bash'
+        shell: bash
+        working-directory: ${{ runner.temp }}/订单 服务
+        run: |
           python "../安装 目录/common-develop-opt/tests/internal/platform_gate.py"
       - uses: actions/upload-artifact@v4
         if: always()
