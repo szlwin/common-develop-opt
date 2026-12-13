@@ -31,6 +31,13 @@ class InstalledHandoffTests(unittest.TestCase):
             tools.mkdir()
             (tools / "git").symlink_to(git)
         self.env = dict(os.environ, PATH=str(tools), PYTHONUTF8="1")
+        # The quality gate itself injects its scripts and tests. Do not let
+        # the installed copy fall back to either of those import locations.
+        package = Path(__file__).resolve().parents[1]
+        self.env["PYTHONPATH"] = os.pathsep.join(
+            path for path in self.env.get("PYTHONPATH", "").split(os.pathsep)
+            if path and not Path(path).resolve().is_relative_to(package)
+        )
         self.start = ["start", "--doc-root", str(self.project / "project_doc"),
                       "--version", "V_TEST", "-f", "订单列表按状态筛选"]
 
@@ -46,6 +53,8 @@ class InstalledHandoffTests(unittest.TestCase):
     def copy_command(self, command):
         self.assertIn(sys.executable, command)
         self.assertIn(str(self.skill / "scripts"), command)
+        display = command.replace(sys.executable, "<python>").replace(str(self.project.parent), "<tmp>")
+        print(f"{self.shell} cwd=<tmp>/{self.project.name} command={display}")
         if self.shell == "cmd":
             return self.execute(command, shell=True)
         if self.shell == "powershell":

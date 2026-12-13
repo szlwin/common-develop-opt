@@ -2,11 +2,13 @@
 from __future__ import annotations
 
 import json
+import sys
 from pathlib import Path
 
 from document_core import agent_context
 from document_core import storage
 from document_core.common_utils import atomic_write_bytes, now
+from runtime._wk.command_paths import SCRIPTS, render_command
 from runtime._long_task import task_events
 from runtime._long_task.record_io import transactional_text_write
 
@@ -28,11 +30,11 @@ def command_compact_events(args) -> int:
     public = _public_report(plan)
     if not args.apply:
         public["applied"] = False
-        public["nextCommand"] = (
-            "python3 scripts/long_task.py compact-events -g ProjectManagerAgent "
-            f"--task-dir {task_dir} --threshold-bytes {int(args.threshold_bytes)} "
-            f"--plan-digest {plan['planDigest']} --apply --json"
-        ) if plan["needed"] else ""
+        public["nextCommand"] = render_command([
+            sys.executable, str(SCRIPTS / "long_task.py"), "compact-events", "-g", "ProjectManagerAgent",
+            "--task-dir", str(task_dir), "--threshold-bytes", str(args.threshold_bytes),
+            "--plan-digest", plan["planDigest"], "--apply", "--json",
+        ]) if plan["needed"] else ""
         print(json.dumps(public, ensure_ascii=False, indent=2))
         return 0
     if not plan["needed"]:

@@ -1,15 +1,16 @@
 """Project/version health checks and explicitly registered safe repairs for wk."""
 from __future__ import annotations
-import shlex
 
 import argparse
 import contextlib
 import io
 import json
+import shlex
 from pathlib import Path
 from typing import Any
 
 from document_core import agent_context
+from runtime._wk.command_paths import bind_command
 from runtime import current_manifest
 from runtime import long_task
 from runtime import request_intake
@@ -176,7 +177,7 @@ def _finding(
     if code:
         value["code"] = code
     if repair_command:
-        value["repairCommand"] = repair_command
+        value["repairCommand"] = bind_command(repair_command)
     if details is not None:
         value["details"] = details
     return value

@@ -5,17 +5,18 @@ The recommendation is deliberately advisory: project governance profile, request
 workflow profile, and task work mode remain separate authorities.
 """
 from __future__ import annotations
-import shlex
 
 import argparse
 import json
 import hashlib
 import re
+import shlex
 import sys
 from pathlib import Path
 from typing import Any, Iterable
 
 from document_core import agent_context
+from runtime._wk.command_paths import bind_command
 from runtime import project_environment
 from document_core import impact_analysis
 from runtime import project_constraints
@@ -346,7 +347,7 @@ def _decision_guide_next_command(next_command: dict[str, Any] | None, project_ro
     reason = str(raw.get("reason") or "").strip()
     required_agent = str(raw.get("requiredAgent") or "ProjectManagerAgent").strip()
     if not command:
-        command = f"python3 scripts/governance_profile.py recommend --project-root {shlex.quote(str(project_root))} --json"
+        command = bind_command(f"python3 scripts/governance_profile.py recommend --project-root {shlex.quote(str(project_root))} --json")
     if not reason:
         reason = "根据当前事实查看或确认治理建议。"
     return {

@@ -142,12 +142,9 @@ class LifecycleMatrixTests(AttemptFixture):
         self.assertEqual(0, outcome["exitCode"])
         record = long_task.storage.read_json(self.task_dir / outcome["commandResultRef"], default={})
         self.assertEqual(self.command, record["command"])
-        self.assertEqual(0, self.record_after_restart(outcome))
-
-    def record_after_restart(self, outcome):
         self.result = self.task_dir / outcome["commandResultRef"]
         self.recover()
-        return self.record()[0]
+        self.assertEqual(0, self.record()[0])
 
     def test_record_result_writes_once_and_recovers(self):
         self.execute()

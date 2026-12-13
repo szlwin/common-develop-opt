@@ -1,6 +1,8 @@
 """Cached catalog lookup with live target checks and explicit full validation."""
 from __future__ import annotations
 
+import os
+from stat import S_ISREG
 from collections import OrderedDict
 from functools import lru_cache
 from pathlib import Path
@@ -39,10 +41,37 @@ class CatalogIndex(NamedTuple):
     retirements: Mapping
 
 
+if os.name == "nt":
+    import ctypes
+    from ctypes import wintypes
+    import msvcrt
+
+    class _FileBasicInfo(ctypes.Structure):
+        _fields_ = [("CreationTime", ctypes.c_longlong), ("LastAccessTime", ctypes.c_longlong),
+                    ("LastWriteTime", ctypes.c_longlong), ("ChangeTime", ctypes.c_longlong),
+                    ("FileAttributes", wintypes.DWORD)]
+
+    _get_info = ctypes.WinDLL("kernel32", use_last_error=True).GetFileInformationByHandleEx
+    _get_info.argtypes = (wintypes.HANDLE, ctypes.c_int, ctypes.POINTER(_FileBasicInfo), wintypes.DWORD)
+    _get_info.restype = wintypes.BOOL
+
+    def _windows_change_time(path):
+        # st_ctime on Windows is creation time. Query FileBasicInfo (0)
+        # without reading the catalog contents or traversing resource targets.
+        info = _FileBasicInfo()
+        with path.open("rb") as stream:
+            handle = msvcrt.get_osfhandle(stream.fileno())
+            if not _get_info(handle, 0, ctypes.byref(info), ctypes.sizeof(info)):
+                raise ctypes.WinError(ctypes.get_last_error())
+        return info.ChangeTime
+
+
 def _stamp(path):
     try:
         stat = path.lstat()
-        return stat.st_mtime_ns, stat.st_ctime_ns, stat.st_size, stat.st_ino, stat.st_mode
+        changed = (_windows_change_time(path) if os.name == "nt" and S_ISREG(stat.st_mode)
+                   else stat.st_ctime_ns)
+        return stat.st_mtime_ns, changed, stat.st_size, stat.st_ino, stat.st_mode
     except FileNotFoundError:
         return None
 

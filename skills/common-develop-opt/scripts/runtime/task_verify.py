@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Verify one common-develop task and emit token-efficient gate summaries."""
 from __future__ import annotations
-import shlex
 
 import argparse
 import json
+import shlex
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -12,6 +12,7 @@ from typing import Any, Iterable
 
 from document_core import acceptance
 from document_core import agent_context
+from runtime._wk.command_paths import bind_command
 from document_core import evidence
 from document_core import storage
 from runtime import long_task
@@ -210,7 +211,7 @@ def _query_read(
     return {
         "id": read_id,
         "readMode": "QUERY_ONLY",
-        "command": command,
+        "command": bind_command(command),
         "selectors": selectors,
     }
 

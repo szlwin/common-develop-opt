@@ -6,12 +6,14 @@ import argparse
 import hashlib
 import json
 import re
+import shlex
 import sys
 from pathlib import Path
 from typing import Any, Iterable
 
 from document_core import agent_context
 from runtime import context_resolver
+from runtime._wk.command_paths import bind_commands
 from runtime import work_mode
 from document_core import evidence
 from runtime import long_task
@@ -127,7 +129,7 @@ def _architecture_review_context(
         "step": step,
         "stateRef": state_ref or "task runtime reducer",
         "stateQueryCommand": (
-            f"python3 scripts/wk.py status --task-dir {Path(doc_root) / 'version' / version / 'task' / target} "
+            f"python3 scripts/wk.py status --task-dir {shlex.quote(str(Path(doc_root) / 'version' / version / 'task' / target))} "
             "--summary --json"
             if doc_root and version and target
             else "python3 scripts/wk.py status --summary --json"
@@ -263,11 +265,11 @@ def _project_fact_read_policy(doc_root: str, version: str, target: str) -> dict[
         },
         "runtimeFiles": runtime_file_policy,
         "traceQueryCommand": (
-            f"python3 scripts/wk.py context -g {{CURRENT_AGENT}} --task-dir {task_dir} "
+            f"python3 scripts/wk.py context -g {{CURRENT_AGENT}} --task-dir {shlex.quote(str(task_dir))} "
             "--trace-id {TRACE_ID}"
         ),
         "acceptanceQueryCommand": (
-            f"python3 scripts/wk.py context -g {{CURRENT_AGENT}} --task-dir {task_dir} "
+            f"python3 scripts/wk.py context -g {{CURRENT_AGENT}} --task-dir {shlex.quote(str(task_dir))} "
             "--acceptance-id {ACCEPTANCE_ID}"
         ),
         "authorityReadRule": "Only wk status/next/context, task_layout.py view, evidence.py query/show, manual_review.py show, and task_plan.py status/query may read task runtime registries; Agent-facing JSON/JSONL files have no direct-read exception.",
@@ -307,10 +309,10 @@ def _request_intake_context(doc_root: str, version: str, target: str) -> dict[st
         recommended = "python3 scripts/request_intake.py classify -g ProjectManagerAgent -f {DESCRIPTION} --classification {CLASSIFICATION}"
         reason = "REQUEST_CLASSIFICATION_REQUIRED"
     elif profile == "SIMPLE_OPTIMIZATION_FLOW":
-        recommended = f"python3 scripts/long_task.py task-context -g DevelopAgent --task-dir {task_dir} --task-id {{TASK_ID}}"
+        recommended = f"python3 scripts/long_task.py task-context -g DevelopAgent --task-dir {shlex.quote(str(task_dir))} --task-id {{TASK_ID}}"
         reason = "START_SIMPLE_OPTIMIZATION_DEVELOPMENT"
     else:
-        recommended = f"python3 scripts/long_task.py task-context -g ProjectManagerAgent --task-dir {task_dir} --task-id {{TASK_ID}}"
+        recommended = f"python3 scripts/long_task.py task-context -g ProjectManagerAgent --task-dir {shlex.quote(str(task_dir))} --task-id {{TASK_ID}}"
         reason = "START_CLASSIFIED_WORKFLOW"
     return {
         "status": "PASSED",
@@ -340,7 +342,7 @@ def _evidence_context(
     if not path.is_file():
         return {
             "status": "NOT_INITIALIZED",
-            "queryCommand": f"python3 scripts/evidence.py query --task-dir {task_dir} --phase {phase or '{PHASE}'} --limit 20",
+            "queryCommand": f"python3 scripts/evidence.py query --task-dir {shlex.quote(str(task_dir))} --phase {phase or '{PHASE}'} --limit 20",
         }
     try:
         errors, entries = evidence.validate_registry(
@@ -359,8 +361,8 @@ def _evidence_context(
         "currentPhaseArtifactCount": len(current),
         "reviewResultCount": len(review_records),
         "errors": errors + review_errors,
-        "queryCommand": f"python3 scripts/evidence.py query --task-dir {task_dir} --phase {phase or '{PHASE}'} --limit 20",
-        "reviewQueryCommand": f"python3 scripts/manual_review.py show --task-dir {task_dir} --review-result-ref {{REV_ID}}",
+        "queryCommand": f"python3 scripts/evidence.py query --task-dir {shlex.quote(str(task_dir))} --phase {phase or '{PHASE}'} --limit 20",
+        "reviewQueryCommand": f"python3 scripts/manual_review.py show --task-dir {shlex.quote(str(task_dir))} --review-result-ref {{REV_ID}}",
         "reviewRegistry": "QUERY_ONLY",
     }
 
@@ -378,7 +380,7 @@ def _task_verification_context(
             "status": "NOT_INITIALIZED",
             "taskDir": str(task_dir),
             "verifyCommand": (
-                f"python3 scripts/task_verify.py verify --task-dir {task_dir} "
+                f"python3 scripts/task_verify.py verify --task-dir {shlex.quote(str(task_dir))} "
                 f"--profile task-health --level {level} --json"
             ),
         }
@@ -392,7 +394,7 @@ def _task_verification_context(
         return {"status": "INVALID", "errors": [str(exc)], "taskDir": str(task_dir)}
     payload["status"] = payload.pop("overall", "INVALID")
     payload["verifyCommand"] = (
-        f"python3 scripts/task_verify.py verify --task-dir {task_dir} "
+        f"python3 scripts/task_verify.py verify --task-dir {shlex.quote(str(task_dir))} "
         f"--profile {profile} --level {level} --json"
     )
     return payload
@@ -427,12 +429,12 @@ def _task_semantic_inputs(
     }
     task_dir = Path(doc_root) / "version" / version / "task" / target
     query_refs = {
-        "currentManifest": {"ref": f"python3 scripts/wk.py context -g {{CURRENT_AGENT}} --task-dir {task_dir}"},
-        "stageOutcomes": {"ref": f"python3 scripts/wk.py context -g {{CURRENT_AGENT}} --task-dir {task_dir}"},
-        "evidenceRegistry": {"ref": f"python3 scripts/evidence.py query --task-dir {task_dir} --phase {{PHASE}} --limit 20"},
-        "reviewRegistry": {"ref": f"python3 scripts/manual_review.py show --task-dir {task_dir} --review-result-ref {{REV_ID}}"},
-        "developmentTaskPlan": {"ref": f"python3 scripts/task_plan.py query -g {{CURRENT_AGENT}} --task-dir {task_dir} --max-bytes 24576"},
-        "taskPlan": {"ref": f"python3 scripts/task_plan.py query -g {{CURRENT_AGENT}} --task-dir {task_dir} --max-bytes 24576"},
+        "currentManifest": {"ref": f"python3 scripts/wk.py context -g {{CURRENT_AGENT}} --task-dir {shlex.quote(str(task_dir))}"},
+        "stageOutcomes": {"ref": f"python3 scripts/wk.py context -g {{CURRENT_AGENT}} --task-dir {shlex.quote(str(task_dir))}"},
+        "evidenceRegistry": {"ref": f"python3 scripts/evidence.py query --task-dir {shlex.quote(str(task_dir))} --phase {{PHASE}} --limit 20"},
+        "reviewRegistry": {"ref": f"python3 scripts/manual_review.py show --task-dir {shlex.quote(str(task_dir))} --review-result-ref {{REV_ID}}"},
+        "developmentTaskPlan": {"ref": f"python3 scripts/task_plan.py query -g {{CURRENT_AGENT}} --task-dir {shlex.quote(str(task_dir))} --max-bytes 24576"},
+        "taskPlan": {"ref": f"python3 scripts/task_plan.py query -g {{CURRENT_AGENT}} --task-dir {shlex.quote(str(task_dir))} --max-bytes 24576"},
     }
     semantic_inputs: list[dict[str, Any]] = []
     for key in semantic_keys_by_phase.get(phase_id, ["currentManifest", "taskPlan"]):
@@ -501,8 +503,8 @@ def _task_context_view(
             "loadReviewBodiesByDefault": False,
             "loadSnapshotBodiesByDefault": False,
             "readByIdCommands": {
-                "evidence": f"python3 scripts/evidence.py show --task-dir {task_dir} --evidence-id {{EVD_ID}}",
-                "review": f"python3 scripts/manual_review.py show --task-dir {task_dir} --review-result-ref {{REV_ID}}",
+                "evidence": f"python3 scripts/evidence.py show --task-dir {shlex.quote(str(task_dir))} --evidence-id {{EVD_ID}}",
+                "review": f"python3 scripts/manual_review.py show --task-dir {shlex.quote(str(task_dir))} --review-result-ref {{REV_ID}}",
             },
         },
     }
@@ -987,7 +989,7 @@ def resolve_ai_context(
         result, doc_root, version, target,
         str(phase_contract.get("id") if phase_contract else phase), agent, since_checkpoint,
     )
-    return _apply_token_budget(result, token_budget, strategy=budget_strategy)
+    return _apply_token_budget(bind_commands(result), token_budget, strategy=budget_strategy)
 
 
 def build_parser() -> argparse.ArgumentParser:

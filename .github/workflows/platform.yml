@@ -103,7 +103,7 @@ jobs:
             & $python -m pip install -r "$dir/skill/requirements.txt"
             $log = "$env:RUNNER_TEMP/limited.log"
             "$env:GITHUB_SHA Windows PowerShell $(& $python --version) $user" | Set-Content $log
-            $process = Start-Process -FilePath $python -Credential $cred -LoadUserProfile -WorkingDirectory $dir -ArgumentList '-X utf8 -m unittest discover -s skill/tests -p test_resource_paths.py -v' -RedirectStandardError "$dir/result.txt" -PassThru -Wait
+            $process = Start-Process -FilePath $python -Credential $cred -LoadUserProfile -WorkingDirectory $dir -ArgumentList '-X utf8 skill/tests/internal/limited_windows.py' -RedirectStandardError "$dir/result.txt" -PassThru -Wait
             Get-Content "$dir/result.txt" | Tee-Object -FilePath $log -Append
             if ($process.ExitCode -ne 0) { throw 'Limited user tests failed' }
             $other = Select-String -Path $log -Pattern '\.\.\. skipped' | Where-Object { $_.Line -notmatch 'WinError 1314' }

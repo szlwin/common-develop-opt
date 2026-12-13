@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import codecs
 from importlib import metadata
-import os
 from pathlib import Path
 import re
 import subprocess

@@ -2,6 +2,12 @@
 
 `scripts/wk.py` 只编排现有机器契约，不复制生命周期、权限、组合或 Review 规则。
 
+## 首次安装
+
+先在项目目录运行 `python scripts/wk.py doctor --installation`，把示例中的 Python 和脚本路径换成实际安装位置。项目还没有版本目录也可以检查。要检查别的目录，加 `--project-root`。诊断会创建并清理临时文件，不会安装依赖、修改任务或申请权限。加 `--json` 可获取实际解释器路径、各项结果和复查命令。
+
+推荐命令沿用启动 CLI 的解释器。Windows 默认生成 CMD 命令，在 PowerShell 中先执行 `$env:WK_SHELL = "powershell"`。macOS 和 Linux 默认使用 Bash。项目自己声明的验证命令仍交给 Windows 的 CMD 或其他平台的 Bash，保留原文、工作目录和超时设置。
+
 ## 命令发现
 
 ```bash
