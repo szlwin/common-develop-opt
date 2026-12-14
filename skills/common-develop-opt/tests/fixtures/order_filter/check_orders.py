@@ -16,6 +16,11 @@ class OrderTests(unittest.TestCase):
         self.assertEqual([1, 3], page(ROWS, "上海", "", "", 1))
         self.assertEqual([], page(ROWS, "上海", "", "已退款", 1))
 
+    def test_toggle(self):
+        self.assertEqual([1, 4], page(ROWS, "上海", "", "已付款", 2))
+        self.assertEqual([1, 3], page(ROWS, "上海", "已付款", "", 2))
+        self.assertEqual([1, 4], page(ROWS, "上海", "待付款", "已付款", 3))
+
     def test_page(self):
         self.assertEqual([5], page(ROWS, "上海", "已付款", "已付款", 2))
         self.assertEqual([3], page(ROWS, "上海", "已付款", "待付款", 2))
