@@ -359,6 +359,8 @@ def command_issue_event(args: argparse.Namespace) -> int:
         new_owner = str(args.owner_agent or owner).strip()
         if not new_owner or new_owner not in KNOWN_AGENTS:
             raise ValueError('ISSUE_ASSIGNED requires a known --owner-agent')
+        issue['verified_by_agent'] = ''
+        issue['verified_at'] = ''
         issue['owner_agent'] = new_owner
         issue['status'] = 'ASSIGNED'
     elif event_type == 'ISSUE_REMEDIATED':
@@ -367,6 +369,9 @@ def command_issue_event(args: argparse.Namespace) -> int:
         revision = str(args.resolution_revision or '').strip()
         if not revision:
             raise ValueError('ISSUE_REMEDIATED requires --resolution-revision')
+        # A verifier signed off on the previous repair only.
+        issue['verified_by_agent'] = ''
+        issue['verified_at'] = ''
         issue['status'] = 'FIXED_PENDING_VERIFY'
         issue['resolution_revision'] = revision
         issue['resolution_evidence'] = evidence_ids
@@ -387,8 +392,10 @@ def command_issue_event(args: argparse.Namespace) -> int:
             issue['decision'] = reason
     elif event_type == 'ISSUE_CLOSED':
         verifier = str(issue.get('verified_by_agent') or '')
-        if not verifier:
-            raise ValueError('ISSUE_CLOSED requires prior independent verification')
+        if agent == owner:
+            raise agent_context.AgentAuthorizationError('issue owner cannot self-close remediation')
+        if issue.get('status') != 'FIXED_PENDING_VERIFY' or not verifier or verifier == owner:
+            raise ValueError('ISSUE_CLOSED requires prior independent verification of the current repair')
         if agent not in {verifier, pm}:
             raise agent_context.AgentAuthorizationError('only verifier or ProjectManagerAgent may close a verified issue')
         issue['status'] = 'CLOSED'

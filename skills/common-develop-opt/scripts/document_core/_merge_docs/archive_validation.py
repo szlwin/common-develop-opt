@@ -287,17 +287,20 @@ def _validate_gate_evidence(
         ]
         if not matching_records:
             raise MergeError(f"archive gate {gate_name} evidence ID does not exist: {evidence_ref}")
-        if evidence_ref not in bound_evidence:
-            raise MergeError(
-                f"archive gate {gate_name} evidence is not bound to the referenced StageOutcome: "
-                f"{evidence_ref}"
-            )
         for record in matching_records:
             entry = record["task"]["evidence"][evidence_ref]
             if entry.get("status") != "ACTIVE":
                 raise MergeError(f"archive gate {gate_name} evidence is not ACTIVE: {evidence_ref}")
             if entry.get("revision") != revision:
-                raise MergeError(f"archive gate {gate_name} evidence revision differs: {evidence_ref}")
+                raise MergeError(
+                    f"archive gate {gate_name} evidence revision differs: {evidence_ref} "
+                    f"expected {revision}, got {entry.get('revision')}"
+                )
+        if evidence_ref not in bound_evidence:
+            raise MergeError(
+                f"archive gate {gate_name} evidence is not bound to the referenced StageOutcome: "
+                f"{evidence_ref}"
+            )
 
 
 def _validate_gate_reviewers(

@@ -50,16 +50,20 @@ class InstalledHandoffTests(unittest.TestCase):
     def wk(self, *args, code=0):
         return self.execute([sys.executable, str(self.skill / "scripts/wk.py"), *args, "--json"], code=code)
 
+    def shell_args(self, command):
+        if self.shell == "cmd":
+            return command
+        if self.shell == "powershell":
+            # pwsh -Command normalizes native nonzero exits to 1 unless propagated.
+            return [self.pwsh, "-NoProfile", "-NonInteractive", "-Command", command + "; exit $LASTEXITCODE"]
+        return ["/bin/bash", "-c", command]
+
     def copy_command(self, command):
         self.assertIn(sys.executable, command)
         self.assertIn(str(self.skill / "scripts"), command)
         display = command.replace(sys.executable, "<python>").replace(str(self.project.parent), "<tmp>")
         print(f"{self.shell} cwd=<tmp>/{self.project.name} command={display}")
-        if self.shell == "cmd":
-            return self.execute(command, shell=True)
-        if self.shell == "powershell":
-            return self.execute([self.pwsh, "-NoProfile", "-NonInteractive", "-Command", command])
-        return self.execute(["/bin/bash", "-c", command])
+        return self.execute(self.shell_args(command), shell=self.shell == "cmd")
 
     def test_follow_daily_commands_for_a_bug_in_a_blank_project(self):
         args = [sys.executable, str(self.skill / "scripts/wk.py"), "start", "--doc-root",
@@ -76,12 +80,7 @@ class InstalledHandoffTests(unittest.TestCase):
             command = result.stdout.strip().splitlines()[-1]
             self.assertIn("wk.py", command)
             self.assertNotIn("{TASK_ID}", command)
-            if self.shell == "cmd":
-                args = command
-            elif self.shell == "powershell":
-                args = [self.pwsh, "-NoProfile", "-NonInteractive", "-Command", command]
-            else:
-                args = ["/bin/bash", "-c", command]
+            args = self.shell_args(command)
 
     def test_missing_classification_has_no_action(self):
         blocked = self.wk(*self.start, code=2)

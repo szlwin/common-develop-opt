@@ -7,6 +7,7 @@ import json
 import os
 import shlex
 import sys
+import subprocess
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -160,6 +161,119 @@ class LifecycleMatrixTests(AttemptFixture):
         attempt = long_task.load_task_history(self.task_dir)["attempts"][-1]
         self.assertEqual("RUNNING", attempt["status"])
         self.assertEqual([first["evidence"]["evidence_id"]], attempt["command_evidence_ids"])
+
+    def test_lost_start_reply_and_interrupted_registration_recover_from_ledger(self):
+        from runtime._long_task.commands import attempts
+        from runtime._wk import result_recorder
+        # Commit the start, then interrupt before the caller gets its attempt ID.
+        with patch.object(attempts, "emit_json", side_effect=OSError("lost reply")):
+            self.assertNotEqual(0, self.cli("begin", "--apply")[0])
+        self.recover()
+        code, started = self.cli("begin", "--apply")
+        self.assertEqual(0, code, started)
+        self.assertTrue(started["resumed"])
+        self.attempt = started["attempt"]["attempt_id"]
+        outcome = self.run_validation()
+        self.result = self.task_dir / outcome["commandResultRef"]
+        before = self.snapshot()
+        with patch.object(result_recorder, "transactional_text_write", side_effect=OSError("interrupted")):
+            self.assertNotEqual(0, self.record(**{"acceptance-id": "AC-1"})[0])
+        self.assertEqual(before, self.snapshot())
+        self.recover()
+        code, saved = self.record(**{"acceptance-id": "AC-1"})
+        self.assertEqual(0, code, saved)
+        self.assertEqual(outcome["evidenceId"], saved["evidence"]["evidence_id"])
+        self.assertEqual("VERIFIED", saved["acceptance"]["status"])
+        state = long_task.runtime_state(self.task_dir)
+        history = long_task.load_task_history(self.task_dir)
+        self.recover()
+        self.assertEqual(state["current_phase"], long_task.runtime_state(self.task_dir)["current_phase"])
+        self.assertEqual(history, long_task.load_task_history(self.task_dir))
+        self.assertEqual(1, len(history["attempts"]))
+        self.assertEqual(self.attempt, history["attempts"][0]["attempt_id"])
+        self.assertEqual([outcome["evidenceId"]], history["attempts"][0]["command_evidence_ids"])
+
+    def test_two_processes_record_the_same_command_once(self):
+        self.execute()
+        args = [sys.executable, str(Path(__file__).resolve().parents[1] / "scripts/wk.py"),
+                "record-result", "--task-dir", str(self.task_dir), "-g", "DevelopAgent",
+                "--attempt-id", self.attempt, "--command-id", self.result.stem,
+                "--result-file", str(self.result), "--revision", "DEV-R01", "--phase", "development",
+                "--acceptance-id", "AC-1", "--json"]
+        processes = [subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                     encoding="utf-8", env=dict(os.environ, PYTHONUTF8="1")) for _ in range(2)]
+        saved = []
+        for process in processes:
+            out, err = process.communicate(timeout=60)
+            if process.returncode:
+                self.assertIn("lock", err + out)
+            else:
+                saved.append(json.loads(out))
+        self.assertEqual(1, sum(not row["idempotent"] for row in saved))
+        events = task_events.read_event_history(self.task_dir)
+        self.assertEqual(1, sum(e["type"] == "ATTEMPT_COMMAND_RECORDED" for e in events))
+        code, retry = self.record(**{"acceptance-id": "AC-1"})
+        self.assertEqual(0, code, retry)
+        self.assertTrue(retry["idempotent"])
+        self.assertEqual(saved[0]["evidence"]["evidence_id"], retry["evidence"]["evidence_id"])
+        self.assertEqual(events, task_events.read_event_history(self.task_dir))
+
+    def test_rejected_change_requires_independent_verification_again_after_edits(self):
+        from runtime import manual_review
+        from runtime._long_task import lifecycle_decision
+        from document_core.common_utils import now
+        self.pass_attempt()
+        with contextlib.redirect_stdout(io.StringIO()):
+            long_task.acceptance.command_ensure_review(SimpleNamespace(
+                task_dir=str(self.task_dir), phase="development", revision="", agent="ProjectManagerAgent"))
+        self.assertEqual(0, self.cli("reconcile", "--apply")[0])
+        document, state = long_task.read_task_state_cache(self.task_dir)
+        reviewer = "ProjectManagerAgent"
+        ctx = SimpleNamespace(state=state, issues=[], review_phase="development", reviewer=reviewer,
+                              assertion={"assertion_id": "ASRT-ORD-2"})
+        issue = manual_review.create_issue(ctx, {}, dict(answer="NO", text="切换状态未重置页码",
+            detail="第二页切换状态后漏掉唯一订单", criterion_ids=[]), issue_phase="development",
+            artifact_revision="DEV-R01", motivating_evidence=["check_orders.py#test_page"])
+        self.assertEqual("P1", issue["severity"])
+        timestamp = now()
+        event = task_events.issue_event_spec("ISSUE_OPENED", issue, timestamp=timestamp, source="review")
+        writes, _, _ = long_task.append_task_events_payloads(
+            self.task_dir, long_task.task_state_path(self.task_dir), document, state, [event], synced_at=timestamp)
+        long_task.transactional_text_write(writes)
+
+        def transition(action, agent, revision=""):
+            args = SimpleNamespace(task_dir=self.task_dir, agent=agent, issue_id=issue["id"], event_type=action,
+                resolution_revision=revision, reason="AC-ORD-2", evidence_id=[])
+            with contextlib.redirect_stdout(io.StringIO()):
+                return long_task.command_issue_event(args)
+
+        def blocked():
+            gate = lifecycle_decision.evaluate(self.task_dir, long_task)
+            self.assertEqual("CRITICAL_ISSUE_OPEN", gate["currentState"], gate)
+            self.assertIn(issue["id"], gate["blockers"])
+            self.assertFalse(self.cli("progress", agent=reviewer)[1].get("applySteps"))
+
+        blocked()
+        transition("remediated", "DevelopAgent", "DEV-R02")
+        for action in ("verified", "closed"):
+            before = self.snapshot()
+            with self.assertRaises(ValueError):
+                transition(action, "DevelopAgent")
+            self.assertEqual(before, self.snapshot())
+        transition("verified", reviewer)
+        blocked()
+        transition("remediated", "DevelopAgent", "DEV-R03")
+        with self.assertRaises(ValueError):
+            transition("closed", reviewer)
+        blocked()
+        transition("verified", reviewer)
+        transition("closed", reviewer)
+        self.assertEqual("CLOSED", long_task.runtime_issues(self.task_dir)[0]["status"])
+        self.assertNotEqual("CRITICAL_ISSUE_OPEN", lifecycle_decision.evaluate(self.task_dir, long_task)["currentState"])
+        before = self.snapshot()
+        with self.assertRaises(ValueError):
+            transition("closed", reviewer)
+        self.assertEqual(before, self.snapshot())
 
     def test_record_result_rejects_wrong_identity_revision_and_input_drift(self):
         self.execute()
