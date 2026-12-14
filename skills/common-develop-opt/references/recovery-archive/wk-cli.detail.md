@@ -119,6 +119,15 @@ Review/Revalidation 动作固定返回 `executionContext=ISOLATED_REVIEW_SESSION
 模式时继续执行该模式；在未选择模式时向用户说明建议理由，并在存在不确定性时请求
 确认。简单优化的治理 Profile 也不等价于把工作模式强制改成 `-min`。
 
+### 怎样描述改动范围
+
+先用 `wk start` 预览。终端会列出影响范围、建议、理由和待确认事项。使用 `--json` 时，这四项分别对应 `decisionGuide` 的 `currentFacts`、`recommendedChoice`、`why` 和 `actualRisk`。创建成功后才会给出接手命令。
+
+- 改一处文案、注释或格式，可用 `--changed-scope copy`、`comment` 或 `format`。改公共模板用 `shared-template`，先查哪些页面引用它。
+- 订单和支付一起改，可重复传 `--changed-scope module:orders --changed-scope module:payment`，或用 `cross-module`。
+- 接口约定改变或需要迁移时，分别传 `--api-contract-impact CHANGED`、`--migration-impact CHANGED`。缺陷和功能入口都会保留这些声明。范围标记 `public-api`、`api-contract`、`migration`、`architecture`、`irreversible` 也会提示风险审查。
+- 影响不明时保留 `UNKNOWN` 或用 `--changed-scope unknown`。简单优化需要已有功能编号和九项明确的 `NONE`。若同时声明了公共模板、跨模块、高风险或未知范围，请先核实分类。项目说明里提到数据库等词，只影响建议。
+
 ## UX-3：有界授权批处理
 
 `wk confirm` 用于一次记录一个有界的授权意图，降低逐门禁确认的往返成本；它不
@@ -220,7 +229,7 @@ CLI 覆盖这个内部身份。`long_task.finalize-phase`、`long_task.advance-p
 
 `begin`、`progress` 和 `finish` 复用现有生命周期决策和原子命令。无 `--apply` 时只读；`--apply` 会写入任务事实或派生上下文，因此命令的 mutability 保守声明为 MUTATING。参数以 CLI help 为准。
 
-- `wk begin --task-dir TASK_DIR` 返回当前 phase、owner、revision、上下文、`actionPlan` 和 `planDigest`。Owner 使用 `--apply` 启动当前阶段待执行任务或恢复 RUNNING attempt；多任务时可指定 `--task-id`。它不会把 ProjectManagerAgent 自动换成 Owner。
+- `wk begin --task-dir TASK_DIR` 返回当前 phase、owner、revision、上下文、`actionPlan` 和 `planDigest`。Owner 使用 `--apply` 启动当前阶段待执行任务或恢复 RUNNING attempt；多项任务可接手且无法确定唯一任务时，先用 `wk status` 查看编号和负责人（`taskChoices`），再用 `--task-id` 指定。编号无效时不会改接其他任务。没有编号时请 ProjectManagerAgent 补齐本阶段计划。它不会把 ProjectManagerAgent 自动换成 Owner。
 - `wk next` 和 `wk progress` 返回同一套可执行计划。`progress --apply --plan-digest DIGEST` 最多调用一个现有原子动作；摘要直接取自 `begin`、`next`、`progress` 或 `step --preview`。事实变化会使旧摘要失效。`step --apply` 原有的受限动作序列仍保持兼容。
 - `progress` 与 `step` 均由 ProjectManagerAgent 调用；Owner 使用 begin、对应原子命令和 record-result。计划的 `requiredAgent` 指定原子动作责任人，`progressAgent`/`progressCommand` 指定协调推进人，不代表 Owner 可提升权限。命令路径按当前安装包生成，执行时不依赖终端目录；相对 taskDir 应在首次查询时解析为绝对路径。
 - `begin` 根据已保存 Intake 的 originalInput 和当前阶段任务描述解析条件路由；Intake、任务计划和事件变化均使上下文缓存失效。已有执行包时无需固定再次运行 ai_context、status、next 和 context；它们保留为按需查询或诊断入口。

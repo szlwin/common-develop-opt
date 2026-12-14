@@ -1,7 +1,7 @@
 """Risk depth is derived from structured facts and cannot waive lifecycle gates."""
 from __future__ import annotations
 from typing import Any
-from runtime import runtime_contract
+from runtime import governance_profile, runtime_contract
 
 
 def observation_error(payload: Any) -> str:
@@ -83,7 +83,17 @@ def assess(payload: dict[str, Any]) -> dict[str, Any]:
                     pending.append(child)
     if len(modules) > 1:
         hits.add("cross_module")
-    proven_low = not malformed and len(modules) == 1 and set(policy["lowRequiredAbsentSignals"]) <= negatives
+    # Keep explicit intake risks across handoffs, even if later observations claim LOW.
+    intake = payload.get("intake")
+    uncertain = False
+    if isinstance(intake, dict) and intake:
+        recommendation = intake.get("governanceRecommendation") or {}
+        facts = governance_profile.scope_facts(recommendation.get("changedScopes", []),
+            intake.get("impactAssessment") or {}, recommendation.get("graphImpact") or {})
+        hits.update(facts & (governance_profile.SENSITIVE_SCOPES | {"cross-module"}))
+        uncertain = bool(facts & {"unknown", "shared-template"})
+    proven_low = (not malformed and not uncertain and len(modules) == 1
+                  and set(policy["lowRequiredAbsentSignals"]) <= negatives)
     level = "HIGH" if hits else (max(declared, key=levels.get) if declared else ("LOW" if proven_low else "MEDIUM"))
     if level == "LOW" and not proven_low:
         level = "MEDIUM"

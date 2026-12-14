@@ -86,7 +86,7 @@ def execution_package(task_dir: Path, *, agent: str, phase: str,
     decision = next_reader(task_dir, status, agent, explain=True, impact_plan="")
     result = project(decision, action=phase)
     result["actionPlan"] = decision.get("actionPlan") or build_action_plan(decision, task_dir=str(task_dir))
-    result["requiredInputs"] = required_inputs((decision.get("nextCommand") or {}).get("command"))
+    result["requiredInputs"] = decision.get("requiredInputs") or required_inputs((decision.get("nextCommand") or {}).get("command"))
     result.update(phase=current_phase, revision=revision,
                   owner=result.get("requiredAgent") or status.get("nextAgent"),
                   context=context, cache={"status": cache_status, "revision": revision},

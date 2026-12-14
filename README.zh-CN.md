@@ -200,6 +200,18 @@ python3 skills/common-develop-opt/scripts/wk.py step --apply --task-dir <TASK_DI
 
 `step --apply` 只能使用同一次预览得到的 `planDigest`，并且只调用已有的受限原子命令。
 
+### 日常操作
+
+刚接触这个项目时，可以先不加 `--json`，直接看终端提示。
+
+| 要做的事 | 从哪里开始 |
+|---|---|
+| 创建任务 | 用 `wk start` 核对范围和分类，确认后加 `--apply`。例如改了接口返回值，用 `--api-contract-impact CHANGED` 标明，先查哪些调用方会受影响。 |
+| 找任务编号 | `wk status` 会列出当前可接手的任务和负责人。没有编号时，请 ProjectManagerAgent 核对任务计划。 |
+| 接手或恢复 | 由负责人按 `wk begin` 的提示操作。候选任务有多个时用 `--task-id` 指定。重复接手会恢复原来的工作。 |
+| 验证改动 | 用 `wk finish` 预览。候选产物还没有登记版本时，用 `--revision` 指定实际版本，再加 `--apply`。每次执行都会重新验证。 |
+| 推进阶段 | 由 ProjectManagerAgent 用 `wk progress` 查看可执行的操作，核对计划后按提示推进一步。 |
+
 ### AI 编排快捷入口
 
 AI 可以用 `wk begin` 一次取得状态、最小上下文和动作计划，使用 `begin --apply` 启动或恢复当前 Owner 的任务。执行后的 Evidence、attempt、Assertion 和 Manifest 更新可合并为 `wk record-result`；`progress --apply` 直接消费当前返回的 `planDigest`，每次只执行一个现有原子动作。`wk finish --apply` 执行声明的验证并汇总完成条件，返回 DONE、PARTIAL 或 BLOCKED。

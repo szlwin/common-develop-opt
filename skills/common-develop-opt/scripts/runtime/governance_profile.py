@@ -17,7 +17,7 @@ from typing import Any, Iterable
 
 from document_core import agent_context
 from runtime._wk.command_paths import bind_command
-from runtime import project_environment
+from runtime import project_environment, request_intake
 from document_core import impact_analysis
 from runtime import project_constraints
 
@@ -44,7 +44,7 @@ _SIGNAL_TERMS = {
 _HIGH_IMPACT_FIELDS = {
     "dataModel", "apiContract", "permission", "persistence", "externalSideEffect", "migration",
 }
-_IMPACT_WEIGHT = {"NONE": 0, "UNKNOWN": 0, "LOW": 1, "MEDIUM": 2, "HIGH": 3, "CRITICAL": 4}
+_IMPACT_WEIGHT = {"NONE": 0, "UNKNOWN": 0, "CHANGED": 2, "LOW": 1, "MEDIUM": 2, "HIGH": 3, "CRITICAL": 4}
 
 
 def _text_sources(project_root: Path) -> list[Path]:
@@ -116,6 +116,111 @@ def _scope_signals(scopes: Iterable[str]) -> list[str]:
             if any(term.lower() in value for term in terms):
                 signals.add(signal)
     return sorted(signals)
+
+
+_IMPACT_NAMES = {
+    "businessLogic": "业务规则", "dataModel": "数据模型", "apiContract": "公共接口",
+    "permission": "权限", "workflow": "业务流程", "persistence": "持久化数据",
+    "externalSideEffect": "外部系统", "migration": "数据迁移", "dependency": "依赖",
+}
+
+
+SENSITIVE_SCOPES = {"public-api", "api-contract", "migration", "architecture", "irreversible"}
+NON_SIMPLE_SCOPES = SENSITIVE_SCOPES | {"unknown", "shared-template", "cross-module"}
+
+
+def scope_facts(scopes: list[str], impacts: dict[str, str], graph: dict[str, Any]) -> set[str]:
+    """Only explicit declarations can establish scope. Never classify by title."""
+    facts = {scope.lower().replace("_", "-") for scope in scopes}
+    modules = {scope for scope in facts if scope.startswith("module:") and scope[7:].strip()}
+    if len(modules) > 1 or graph.get("crossContext"):
+        facts.add("cross-module")
+    for field, tag in (("apiContract", "public-api"), ("migration", "migration")):
+        if _IMPACT_WEIGHT.get(str(impacts.get(field)).upper(), 0):
+            facts.add(tag)
+    if any(str(impacts.get(field, "")).upper() not in _IMPACT_WEIGHT.keys() - {"UNKNOWN"}
+           for field in request_intake.IMPACT_FIELDS):
+        facts.add("unknown")
+    return facts
+
+
+def _recommendation(classification, facts, signals, high, max_impact):
+    sensitive = facts & SENSITIVE_SCOPES
+    if high or sensitive:
+        profile = "HIGH_RISK"
+    elif (signals or max_impact or facts & {"unknown", "shared-template", "cross-module"}
+          or classification not in {"", "SIMPLE_OPTIMIZATION"}):
+        profile = "PRODUCT"
+    else:
+        profile = "SMALL"
+
+    if sensitive & {"public-api", "api-contract"}:
+        reason = "公共接口的返回值或约定有变化，调用方可能依赖旧行为。"
+    elif "migration" in facts:
+        reason = "数据迁移会影响已有记录，需要验证迁移顺序和恢复方案。"
+    elif "irreversible" in facts:
+        reason = "操作不可逆，执行前需明确影响范围和剩余风险。"
+    elif profile == "HIGH_RISK":
+        reason = "架构调整或高风险约束需要独立审查。"
+    elif "cross-module" in facts:
+        reason = "改动跨模块，需要协调依赖和联调顺序。"
+    elif "shared-template" in facts:
+        reason = "公共模板会影响所有引用它的页面。"
+    elif "unknown" in facts:
+        reason = "影响范围尚未核实，先保留标准检查。"
+    elif profile == "SMALL":
+        reason = "已确认各项影响均无变化，按已声明的范围验证。"
+    elif classification == "BUG":
+        reason = "需要用同一用例对比修复前后的表现。"
+    else:
+        reason = "需求涉及功能行为，需要核对验收条件和回归范围。"
+    return profile, reason
+
+
+def intake_guide(governance: dict[str, Any], intake: dict[str, Any],
+                 next_command: dict[str, Any]) -> dict[str, Any]:
+    """Explain the recommended work without changing the intake or the mode."""
+    scopes = governance["changedScopes"]
+    impacts = intake["impactAssessment"]
+    facts = scope_facts(scopes, impacts, governance["graphImpact"])
+    changed = [_IMPACT_NAMES[k] for k, v in impacts.items() if v == "CHANGED"]
+    unknown = [_IMPACT_NAMES[k] for k, v in impacts.items() if v == "UNKNOWN"]
+    scope = "、".join(scopes + changed) or intake.get("relatedFeature") or "尚未声明具体范围"
+    pending = []
+    if "cross-module" in facts:
+        pending.append("各模块负责人、联调与上线顺序")
+    if facts & {"public-api", "api-contract"}:
+        pending.append("调用方兼容性和接口回归用例")
+    if "shared-template" in facts:
+        pending.append("引用该模板的页面")
+    if "migration" in facts:
+        pending.append("数据备份、迁移与回滚顺序")
+    if "architecture" in facts:
+        pending.append("架构边界、审查人和恢复方案")
+    if "irreversible" in facts:
+        pending.append("不可逆操作的授权人和风险接受人")
+    if changed:
+        pending.append("、".join(changed) + "的验证范围")
+    if "unknown" in facts:
+        pending.append("尚未核实的影响" + ("（" + "、".join(unknown) + "）" if unknown else ""))
+    if governance["profile"] == "HIGH_RISK":
+        choice = "安排架构和风险审查，核对恢复方案后再实施。"
+    elif "unknown" in facts and intake["classification"] != "BUG":
+        choice = "先核实影响范围，保留标准流程和检查。"
+    elif "cross-module" in facts:
+        choice = "列出受影响模块和负责人，按依赖顺序安排联调。"
+    elif intake["classification"] == "BUG":
+        choice = "先复现缺陷，修复后重跑原用例。"
+    elif intake["classification"] == "SIMPLE_OPTIMIZATION" or (not changed and facts & {"copy", "comment", "format", "shared-template"}):
+        choice = "修改后检查显示或生成结果，核对受影响的页面。"
+    else:
+        choice = "先确认需求和验收条件，再安排设计、开发、测试和审查。"
+    guide = build_decision_guide(governance, next_command=next_command,
+        current_facts=scope, actual_risk="请确认" + "、".join(pending or ["验收范围和预期结果"]) + "。")
+    guide.update(recommendedChoice=choice,
+                 whatWillHappen="创建后按已确认的请求分类和工作模式执行。",
+                 whatWillNotChange="建议不会改变工作模式，跳过检查仍需单独授权。")
+    return guide
 
 
 def _hard_constraint_signals(payload: dict[str, Any] | None) -> list[dict[str, Any]]:
@@ -221,26 +326,18 @@ def _recommend_internal(
     high = high or max_impact >= 3 or bool(set(all_signals) & {"regulated_audit", "high_availability"})
     high = high or bool(graph_impact and (graph_impact.get("crossContext") or graph_impact.get("requiredRiskTemplates")))
     high = high or len(hard_constraints) >= 2
-    profile = "HIGH_RISK" if high else ("PRODUCT" if all_signals or classification not in {"", "SIMPLE_OPTIMIZATION"} else "SMALL")
+    facts = scope_facts(normalized_scopes, impact_assessment or {}, graph_impact or {})
+    profile, reason = _recommendation(classification, facts, all_signals, high, max_impact)
     if profile == "HIGH_RISK":
-        workflow = "STANDARD_WITH_RISK_GATES"
-        suggested_mode = "-ar -gc"
-        reason = "检测到多个高影响面或高风险项目约束，建议保留架构/检查点门禁。"
+        workflow, suggested_mode = "STANDARD_WITH_RISK_GATES", "-ar -gc"
     elif profile == "PRODUCT":
-        workflow = "STANDARD"
-        suggested_mode = "standard"
-        reason = "项目存在持续交付或外部影响信号，建议使用标准生命周期并按需求影响面加门禁。"
+        workflow, suggested_mode = "STANDARD", "standard"
     elif classification == "SIMPLE_OPTIMIZATION":
-        workflow = "SIMPLE_OPTIMIZATION_FLOW"
-        suggested_mode = "standard"
-        reason = "当前请求是简单优化；保持简单优化快速路径，不建议把治理 Profile 误当成 -min。"
+        workflow, suggested_mode = "SIMPLE_OPTIMIZATION_FLOW", "standard"
     else:
-        workflow = "MINIMAL_FOR_LOW_RISK"
-        suggested_mode = "-min"
-        reason = "未发现显著项目风险信号，低风险请求可考虑最小治理深度；仍须遵守需求级门禁。"
-    if exploration:
-        suggested_mode = "-ws -ar -gc" if profile == "HIGH_RISK" else "-ws"
-        reason += " 当前请求包含会话式探索，建议使用 -ws；该建议仍不改变用户显式模式。"
+        workflow, suggested_mode = "MINIMAL_FOR_LOW_RISK", "-min"
+    if exploration and profile == "SMALL":
+        suggested_mode = "-ws"
     current = str(current_profile or "").strip()
     override = {"active": False, "currentProfile": current, "reason": ""}
     if current and current != profile:

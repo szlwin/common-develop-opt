@@ -102,10 +102,12 @@ def validate_document(document: dict[str, Any]) -> list[str]:
         if profile != "SIMPLE_OPTIMIZATION_FLOW":
             errors.append("SIMPLE_OPTIMIZATION must use SIMPLE_OPTIMIZATION_FLOW")
         if not str(document.get("relatedFeature") or "").strip():
-            errors.append("SIMPLE_OPTIMIZATION requires relatedFeature")
+            errors.append("请用 --related-feature 指定已有功能编号，缺少编号时请 ProjectManagerAgent 核对功能清单。")
         changed = {key: impacts.get(key) for key in IMPACT_FIELDS if impacts.get(key) != "NONE"}
         if changed:
-            errors.append(f"SIMPLE_OPTIMIZATION requires every impact to be NONE: {changed}")
+            flags = ["--" + re.sub(r"([A-Z])", r"-\1", field).lower() + "-impact" for field in changed]
+            errors.append("简单优化要求九项影响均为 NONE。请 ProjectManagerAgent 核对 " +
+                          "、".join(flags) + "。有变化或无法确认时，请重新选择 --classification。")
         if document.get("entryPhase") != "development":
             errors.append("SIMPLE_OPTIMIZATION entryPhase must be development")
         if list(document.get("requiredPhases") or []) != SIMPLE_REQUIRED_PHASES:
@@ -130,7 +132,8 @@ def require_valid(document: dict[str, Any]) -> dict[str, Any]:
     return document
 
 
-def classify_bug(value: str, *, agent: str, reason: str = "", evidence_refs: list[str] | None = None) -> dict[str, Any]:
+def classify_bug(value: str, *, agent: str, reason: str = "", evidence_refs: list[str] | None = None,
+                 impact_assessment: dict[str, str] | None = None) -> dict[str, Any]:
     original = normalize_description(value)
     is_id = BUG_ID_RE.fullmatch(original) is not None
     target_id = original.upper() if is_id else stable_description_id("BUG", original)
@@ -147,7 +150,7 @@ def classify_bug(value: str, *, agent: str, reason: str = "", evidence_refs: lis
         "skippedPhases": [],
         "relatedRequirement": "",
         "relatedFeature": "",
-        "impactAssessment": default_impact(),
+        "impactAssessment": {**default_impact(), **(impact_assessment or {})},
         "reason": reason or ("Existing BUG_ID" if is_id else "Description supplied with wk -b; BUG flow is mandatory."),
         "evidenceRefs": list(dict.fromkeys(evidence_refs or [])),
         "decisionAgent": agent,
@@ -475,23 +478,28 @@ def validate_task_binding(task_dir: Path, state: dict[str, Any], actual_mode: di
         errors.append("SIMPLE_OPTIMIZATION_FLOW is incompatible with wk -min because testing is mandatory")
     return document
 
+def impact_arguments(args: argparse.Namespace) -> dict[str, str]:
+    return {
+        "businessLogic": args.business_logic_impact,
+        "dataModel": args.data_model_impact,
+        "apiContract": args.api_contract_impact,
+        "permission": args.permission_impact,
+        "workflow": args.workflow_impact,
+        "persistence": args.persistence_impact,
+        "externalSideEffect": args.external_side_effect_impact,
+        "migration": args.migration_impact,
+        "dependency": args.dependency_impact,
+    }
+
+
 def command_classify(args: argparse.Namespace) -> int:
     agent = agent_context.authorize_command(args, "request_intake", "classify")
     evidence_refs = list(args.evidence_ref or [])
+    impacts = impact_arguments(args)
     if args.bug is not None:
-        document = classify_bug(args.bug, agent=agent, reason=args.reason, evidence_refs=evidence_refs)
+        document = classify_bug(args.bug, agent=agent, reason=args.reason, evidence_refs=evidence_refs,
+                                impact_assessment=impacts)
     else:
-        impacts = {
-            "businessLogic": args.business_logic_impact,
-            "dataModel": args.data_model_impact,
-            "apiContract": args.api_contract_impact,
-            "permission": args.permission_impact,
-            "workflow": args.workflow_impact,
-            "persistence": args.persistence_impact,
-            "externalSideEffect": args.external_side_effect_impact,
-            "migration": args.migration_impact,
-            "dependency": args.dependency_impact,
-        }
         document = classify_feature(
             args.feature,
             agent=agent,

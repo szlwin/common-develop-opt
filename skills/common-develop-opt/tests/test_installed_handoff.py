@@ -61,6 +61,28 @@ class InstalledHandoffTests(unittest.TestCase):
             return self.execute([self.pwsh, "-NoProfile", "-NonInteractive", "-Command", command])
         return self.execute(["/bin/bash", "-c", command])
 
+    def test_follow_daily_commands_for_a_bug_in_a_blank_project(self):
+        args = [sys.executable, str(self.skill / "scripts/wk.py"), "start", "--doc-root",
+                str(self.project / "project_doc"), "--version", "V_TEST", "-b",
+                "订单列表切换状态后保留了旧页码", "--changed-scope", "module:orders", "--apply"]
+        for label, code in (("已创建", 0), ("接手任务", 0), ("已启动", 0), ("--revision", 2)):
+            result = subprocess.run(args, cwd=self.project, env=self.env, capture_output=True,
+                                    shell=isinstance(args, str), encoding="utf-8", timeout=60)
+            self.assertEqual(code, result.returncode, result.stdout + result.stderr)
+            self.assertIn(label, result.stdout)
+            if label == "--revision":
+                self.assertNotIn("wk.py", result.stdout)
+                break
+            command = result.stdout.strip().splitlines()[-1]
+            self.assertIn("wk.py", command)
+            self.assertNotIn("{TASK_ID}", command)
+            if self.shell == "cmd":
+                args = command
+            elif self.shell == "powershell":
+                args = [self.pwsh, "-NoProfile", "-NonInteractive", "-Command", command]
+            else:
+                args = ["/bin/bash", "-c", command]
+
     def test_missing_classification_has_no_action(self):
         blocked = self.wk(*self.start, code=2)
         self.assertEqual("BLOCKED", blocked["status"])

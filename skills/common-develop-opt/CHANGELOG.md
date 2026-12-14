@@ -1,5 +1,16 @@
 # Package Changes
 
+## 0.4.0 DEVELOPMENT
+
+- Show the affected scope, rationale and remaining questions when starting a
+  task. Keep API changes, migrations and unknown impacts out of shortcuts.
+- Preserve declared bug impacts across handoffs and keep each start response
+  readable as a single JSON object, including projects with existing tasks.
+- Guide task owners through begin, status and finish. Require a choice when
+  task IDs are ambiguous and explain who can progress the plan.
+- Runtime 1.0 and storage model 6 are unchanged. CD-P0-01 remains a security
+  exception and CD-P2-14 remains deferred for concurrent external Git index changes.
+
 ## 0.3.0 STABLE
 
 Runtime compatibility remains 1.0. This package uses storage model 6.

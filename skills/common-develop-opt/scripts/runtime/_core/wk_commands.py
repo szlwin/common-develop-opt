@@ -47,6 +47,7 @@ from runtime._long_task.record_io import transactional_text_write
 from runtime._long_task import state_access
 from document_core.common_utils import attach_rollback_details, atomic_write_text, now, restore_files
 from runtime._wk.orchestration import execution_package
+from runtime._wk.guidance import daily_summary, missing_selector, task_choices
 from runtime._wk.risk import assess, observation_error
 from runtime._wk.command_plan import build_action_plan, required_inputs
 from runtime._wk.command_paths import bind_command, bind_commands
@@ -113,7 +114,10 @@ def emit_result(payload: Any, args: argparse.Namespace, *, exit_code: int = 0) -
     if bool(getattr(args, "_legacy_output", False)) or not hasattr(args, "json") or bool(getattr(args, "json", False)):
         print(json.dumps(payload, ensure_ascii=False, indent=2))
     else:
-        print(_compact_summary(payload))
+        if isinstance(payload, dict) and getattr(args, "command", "") in {"start", "begin", "status", "progress", "finish"}:
+            print(daily_summary(payload, args))
+        else:
+            print(_compact_summary(payload))
     return exit_code
 
 
@@ -249,19 +253,10 @@ def _mode_from_args(args: argparse.Namespace, current: work_mode.WorkMode | None
 
 
 def _classify(args: argparse.Namespace, agent: str) -> dict[str, Any]:
+    impacts = request_intake.impact_arguments(args)
     if args.bug is not None:
-        return request_intake.classify_bug(args.bug, agent=agent, reason=args.reason, evidence_refs=args.evidence_ref)
-    impacts = {
-        "businessLogic": args.business_logic_impact,
-        "dataModel": args.data_model_impact,
-        "apiContract": args.api_contract_impact,
-        "permission": args.permission_impact,
-        "workflow": args.workflow_impact,
-        "persistence": args.persistence_impact,
-        "externalSideEffect": args.external_side_effect_impact,
-        "migration": args.migration_impact,
-        "dependency": args.dependency_impact,
-    }
+        return request_intake.classify_bug(args.bug, agent=agent, reason=args.reason,
+                                           evidence_refs=args.evidence_ref, impact_assessment=impacts)
     return request_intake.classify_feature(
         args.feature, agent=agent, classification=args.classification,
         related_requirement=args.related_requirement, related_feature=args.related_feature,
@@ -299,21 +294,10 @@ def command_start(args: argparse.Namespace) -> int:
     work_path = work_mode.work_path(doc_root, version)
     current_mode = work_mode.validate_work_file(work_path) if work_path.is_file() else work_mode.WorkMode()
     selected_mode = _mode_from_args(args, current_mode)
-    impact_assessment = {
-        "businessLogic": args.business_logic_impact,
-        "dataModel": args.data_model_impact,
-        "apiContract": args.api_contract_impact,
-        "permission": args.permission_impact,
-        "workflow": args.workflow_impact,
-        "persistence": args.persistence_impact,
-        "externalSideEffect": args.external_side_effect_impact,
-        "migration": args.migration_impact,
-        "dependency": args.dependency_impact,
-    }
     constraints_payload = _load_constraints_argument(getattr(args, "constraints", ""))
     governance_internal = governance_profile._recommend_internal(
         doc_root,
-        impact_assessment=impact_assessment,
+        impact_assessment=intake["impactAssessment"],
         classification=intake["classification"],
         changed_scopes=getattr(args, "changed_scope", []),
         graph_path=Path(args.graph) if getattr(args, "graph", "") else None,
@@ -335,19 +319,12 @@ def command_start(args: argparse.Namespace) -> int:
         "allowedCommands": ["wk.begin"],
         "readOnly": True,
     })
-    decision_guide = governance_profile.build_decision_guide(
-        governance_internal,
-        next_command=next_command,
-        current_facts=(
-            f"已完成请求分类：{intake['targetId']} / {intake['classification']}；"
-            f"入口阶段：{intake['entryPhase']}。"
-        ),
-        actual_risk=(
-            f"治理画像为 {governance['profile']}；将保留需求级门禁，"
-            "推荐不会自动改变工作模式。"
-        ),
-        selected_mode=json.dumps(selected_mode.to_record(), ensure_ascii=False, sort_keys=True),
-    )
+    decision_guide = governance_profile.intake_guide(governance_internal, intake, next_command)
+    if intake["classification"] == "SIMPLE_OPTIMIZATION" and governance_profile.scope_facts(
+            governance_internal["changedScopes"], intake["impactAssessment"],
+            governance_internal["graphImpact"]) & governance_profile.NON_SIMPLE_SCOPES:
+        raise WKError(f"{decision_guide['actualRisk']} 请由 ProjectManagerAgent 核实范围并重新选择 --classification。",
+                      code="INTAKE_SCOPE_CONFLICT")
     try:
         work_mode.validate_workflow_mode_compatibility(intake["workflowProfile"], selected_mode)
     except work_mode.WorkModeError as exc:
@@ -366,18 +343,20 @@ def command_start(args: argparse.Namespace) -> int:
         "entryPhase": intake["entryPhase"],
         "workMode": selected_mode.to_record(),
         "governanceProfile": governance,
-        "decisionGuide": decision_guide,
+        "decisionGuide": {**decision_guide, "nextCommand": None},
     }
     if intake["workflowProfile"] == "BLOCKED":
         reason = "请先确认需求类型，补充 --classification 后再创建任务。"
-        decision_guide.update(currentFacts=reason, nextCommand=None)
+        preview["decisionGuide"]["recommendedChoice"] = reason
         return emit_result({**preview, "requestIntake": intake, "reason": reason,
                             "requiredInputs": ["classification"], "actionPlan": [],
                             "requiresUserDecision": True}, args, exit_code=2)
     if not args.apply:
         return emit_result({**preview, "requestIntake": intake}, args)
     if task_dir.exists() and any(task_dir.iterdir()):
-        raise WKError(f"task directory already exists and is not empty: {task_dir}")
+        raise WKError(f"任务已存在 (already exists)，未重复创建。请用 wk status 核对任务，再用 wk begin 接手。目录为 {task_dir}",
+                      code="TASK_ALREADY_EXISTS",
+                      repair_command=bind_command(f"python3 scripts/wk.py status --task-dir {shlex.quote(str(task_dir))}"))
 
     original_work = work_path.read_bytes() if work_path.exists() else None
     created_task = False
@@ -386,7 +365,10 @@ def command_start(args: argparse.Namespace) -> int:
         # apply_mode_transaction owns work.md creation and event recording.
         # Do not seed with selected_mode first, otherwise a brand-new version
         # would appear unchanged and lose its first WORK_MODE_CHANGED event.
-        work_mode.apply_mode_transaction(doc_root, version, work_path, selected_mode, sync_tasks=bool(getattr(args, "sync_existing_tasks", True)), agent=agent)
+        # Existing tasks may emit individual SYNCED records. Keep one CLI response.
+        with contextlib.redirect_stdout(io.StringIO()):
+            work_mode.apply_mode_transaction(doc_root, version, work_path, selected_mode,
+                sync_tasks=bool(getattr(args, "sync_existing_tasks", True)), agent=agent)
         request_intake.write(intake_temp, intake)
         with contextlib.redirect_stdout(io.StringIO()):
             long_task.command_init(argparse.Namespace(
@@ -541,6 +523,7 @@ def _safe_next_payload(
     agent: str,
     *,
     explain: bool = False,
+    task_id: str = "",
     impact_plan: str = "",
 ) -> dict[str, Any]:
     """Build a stable read-only next-step projection even when inputs are broken."""
@@ -551,7 +534,7 @@ def _safe_next_payload(
             payload,
             agent,
             explain=True,
-            impact_plan=impact_plan,
+            task_id=task_id, impact_plan=impact_plan,
         )
     except Exception as exc:  # status/next are diagnostics and must not crash on bad state
         result = {
@@ -570,12 +553,12 @@ def _safe_next_payload(
         else result["recommendedCommand"].get("command", "")
     )
     result["nextCommand"] = _structured_next_command(result)
-    result["requiredInputs"] = required_inputs(result.get("recommendedCommand"))
+    result["requiredInputs"] = result.get("requiredInputs") or required_inputs(result.get("recommendedCommand"))
     result["actionPlan"] = build_action_plan(result, task_dir=str(task_dir))
     inner = result.get("decision") if isinstance(result.get("decision"), dict) else None
     if inner is None and not result.get("errors"):
         inner = lifecycle_decision.evaluate(task_dir, long_task, validation=getattr(payload, "validation", None))
-    if inner is not None:
+    if inner is not None and not (task_id and result.get("reasonCode") == "TASK_ID_REQUIRED"):
         preview = step_plan.build_preview(task_dir, runtime=long_task, decision=inner, validation=getattr(payload, "validation", None))
         result["planDigest"] = preview["planDigest"]
         result["applySteps"] = preview["applySteps"][:1]
@@ -589,6 +572,12 @@ def _safe_next_payload(
             command = _step_repair_command(action, task_dir, atomic_agent)
             if action == "long_task.publish-artifact":
                 command = command.replace("{ATTEMPT_ID}", shlex.quote(atomic_args.attempt_id))
+            if result.get("reasonCode") == "TASK_ID_REQUIRED":
+                # A reducer-approved atomic step can proceed without a task selector.
+                for key in ("status", "reasonCode", "message"):
+                    result.pop(key, None)
+                result.update(requiredInputs=[], requiredAgent=atomic_agent, recommendedCommand=command)
+                result["nextCommand"] = _structured_next_command(result)
             result["actionPlan"] = [{"action": action, "command": command, "reason": result.get("reason") or action,
                 "requiredAgent": atomic_agent, "atomic": True, "executionContext": result["nextCommand"]["executionContext"]}]
             result["progressAgent"] = coordinator
@@ -704,7 +693,10 @@ def _status_payload(task_dir: Path, *, full: bool = False, include_next: bool = 
             payload,
             str(state.get("next_agent") or "ProjectManagerAgent"),
         )
-        payload["nextCommand"] = next_result.get("nextCommand", {})
+        for key in ("nextCommand", "requiredInputs", "requiredAgent", "message", "reasonCode",
+                    "taskChoices", "taskId", "classification", "progressCommand", "applySteps"):
+            if key in next_result:
+                payload[key] = next_result[key]
     return payload
 
 
@@ -801,7 +793,7 @@ def command_doctor(args: argparse.Namespace) -> int:
     return exit_code
 
 
-def _recommended_from_decision(decision: dict[str, Any], task_dir: Path, agent: str) -> dict[str, Any]:
+def _recommended_from_decision(decision: dict[str, Any], task_dir: Path, agent: str, *, task_id: str = "") -> dict[str, Any]:
     classification = str(decision.get("classification") or "")
     required = str(decision.get("requiredAgent") or agent)
     candidate = decision.get("candidate") if isinstance(decision.get("candidate"), dict) else {}
@@ -857,20 +849,21 @@ def _recommended_from_decision(decision: dict[str, Any], task_dir: Path, agent: 
     else:
         command = f"python3 scripts/long_task.py task-context -g {required} --task-dir {shlex.quote(str(task_dir))} --task-id {{TASK_ID}}"
         allowed = list(decision.get("legalActions") or ["long_task.task-context", "long_task.start-attempt"] )
+    choices = []
+    selected = None
     if "{TASK_ID}" in command:
-        current_tasks = [t for t in long_task.runtime_tasks(task_dir)
-                         if t.get("phase") == decision.get("currentPhase")]
-        selected = next((t for t in current_tasks if t.get("status") == "RUNNING"), None)
-        if selected is None:
-            selected = next((t for t in current_tasks if t.get("status") in {"PENDING", "READY", "REWORK", "FAILED"}), None)
-        if classification == "EXECUTION_REQUIRED" and selected:
-            required = str(selected.get("owner_agent") or required)
-            command = (f"python3 scripts/long_task.py start-attempt -g {shlex.quote(required)} "
-                       f"--task-dir {shlex.quote(str(task_dir))} --task-id {shlex.quote(selected['id'])}")
-        elif selected:
-            command = command.replace("{TASK_ID}", shlex.quote(selected["id"]))
-        # Missing plan tasks keep an explicit selector placeholder. Omitting
-        # the required flag would falsely advertise an executable command.
+        choices = task_choices(long_task.runtime_tasks(task_dir), decision.get("currentPhase"))
+        candidates = [c for c in choices if not task_id or c["taskId"] == task_id]
+        running = [c for c in candidates if c["status"] == "RUNNING"]
+        eligible = running or candidates
+        if len(eligible) == 1:
+            selected = eligible[0]
+            if classification == "EXECUTION_REQUIRED":
+                required = selected["owner"]
+                command = (f"python3 scripts/long_task.py start-attempt -g {shlex.quote(required)} "
+                           f"--task-dir {shlex.quote(str(task_dir))} --task-id {shlex.quote(selected['taskId'])}")
+            else:
+                command = command.replace("{TASK_ID}", shlex.quote(selected["taskId"]))
     result = {
         "currentGate": decision.get("currentPhase") or decision.get("currentState"),
         "classification": classification,
@@ -880,6 +873,10 @@ def _recommended_from_decision(decision: dict[str, Any], task_dir: Path, agent: 
         "reasonCodes": list(decision.get("reasonCodes") or []),
         "reason": str(decision.get("preferredAction") or decision.get("currentState") or "下一步可执行动作"),
     }
+    if selected:
+        result.update(taskId=selected["taskId"], taskChoices=choices)
+    elif "{TASK_ID}" in command:
+        result.update(missing_selector(choices, action="next"))
     result["nextCommand"] = _structured_next_command(result)
     return result
 
@@ -1276,6 +1273,7 @@ def _next_payload(
     agent: str,
     *,
     explain: bool = False,
+    task_id: str = "",
     impact_plan: str = "",
 ) -> dict[str, Any]:
     """Build the single read-only next-step projection used by ``next`` and ``status``."""
@@ -1324,7 +1322,7 @@ def _next_payload(
                     effective_impact_path = str(derived.get("path"))
             if effective_impact_path:
                 decision = _decision_with_impact(decision, effective_impact_path)
-            result = _recommended_from_decision(decision, task_dir, agent)
+            result = _recommended_from_decision(decision, task_dir, agent, task_id=task_id)
             if explain:
                 result["decision"] = decision
     # Keep the legacy field while making nextCommand the canonical consumer field.
@@ -1376,7 +1374,8 @@ def _risk_observations(args: argparse.Namespace) -> dict[str, Any]:
 def _package(args: argparse.Namespace, action: str, *, write_cache: bool = False) -> dict[str, Any]:
     agent = _authorize_orchestration(args, action)
     return execution_package(Path(args.task_dir).resolve(), agent=agent, phase=action,
-        status_reader=lambda path: _status_payload(path, include_next=False), next_reader=_safe_next_payload,
+        status_reader=lambda path: _status_payload(path, include_next=False), next_reader=lambda *a, **kw: _safe_next_payload(
+            *a, task_id=getattr(args, "task_id", ""), **kw),
         write_cache=write_cache, risk_facts=_risk_observations(args))
 
 
@@ -1413,29 +1412,30 @@ def command_begin(args: argparse.Namespace) -> int:
         tasks = long_task.runtime_tasks(task_dir)
         state = long_task.runtime_state(task_dir)
         selected_id = str(getattr(args, "task_id", "") or "")
-        candidates = [t for t in tasks if t.get("phase") == state.get("current_phase")
-                      and (not selected_id or t.get("id") == selected_id)
-                      and t.get("status") in {"RUNNING", "PENDING", "READY", "REWORK", "FAILED"}]
-        owned = [t for t in candidates if t.get("owner_agent") == agent]
-        selected = next((t for t in owned if t.get("status") == "RUNNING"), None)
-        if selected is None and owned:
-            selected = owned[0]
-        if not selected:
+        choices = task_choices(tasks, state.get("current_phase"))
+        candidates = [c for c in choices if not selected_id or c["taskId"] == selected_id]
+        owned = [c for c in candidates if c["owner"] == agent]
+        eligible = [c for c in owned if c["status"] == "RUNNING"] or owned
+        if not candidates or len(eligible) > 1:
+            return emit_result(missing_selector(choices), args, exit_code=2)
+        if not eligible:
             result = _package(args, "begin")
-            result.update(status="BLOCKED", reasonCode="BEGIN_TASK_MISSING",
-                message="当前 Agent 没有可启动或恢复的阶段任务，请按 owner/actionPlan 继续。")
+            owner = candidates[0]["owner"]
+            result.update(status="BLOCKED", reasonCode="BEGIN_TASK_MISSING", requiredAgent=owner,
+                owner=owner, message=f"请由任务负责人 {owner} 使用 wk begin 接手。当前角色 {agent} 无权代为启动。")
             return emit_result(result, args, exit_code=2)
-        context = build_task_context(task_dir, selected["id"])
+        selected = eligible[0]
+        context = build_task_context(task_dir, selected["taskId"])
         attempt = context.get("currentAttempt")
         resumed = bool(attempt)
         if not attempt:
-            ns = argparse.Namespace(task_dir=str(task_dir), task_id=selected["id"], agent=agent,
+            ns = argparse.Namespace(task_dir=str(task_dir), task_id=selected["taskId"], agent=agent,
                 input_revision="", summary="AI orchestration begin", next_action="continue with wk progress")
             code, attempt = _capture_command(long_task.command_start_attempt, ns)
             if code:
                 return emit_result({"status": "BLOCKED", "result": attempt}, args, exit_code=code)
         result = _package(args, "begin", write_cache=True)
-        result.update(attempt=attempt, taskId=selected["id"], resumed=resumed)
+        result.update(attempt=attempt, taskId=selected["taskId"], resumed=resumed)
         # ACTIVE_ATTEMPT blocks phase advancement, not owner execution/resumption.
         if result.get("reasonCodes") == [reason_codes.ACTIVE_ATTEMPT]:
             result.update(status="READY", message="继续当前任务，完成实现和声明的验证后登记结果。")
@@ -1443,12 +1443,16 @@ def command_begin(args: argparse.Namespace) -> int:
 
 
 def command_progress(args: argparse.Namespace) -> int:
-    agent = _authorize_orchestration(args, "progress")
+    try:
+        agent = _authorize_orchestration(args, "progress")
+    except agent_context.AgentAuthorizationError as exc:
+        raise agent_context.AgentAuthorizationError(
+            "请由 ProjectManagerAgent 使用 wk progress 推进。查看进度请用 wk status。") from exc
     _risk_observations(args)
     if not args.apply:
         return _ai_execution_package(args, phase="progress")
     if not args.plan_digest:
-        raise WKError("progress --apply requires planDigest from begin, next or progress", code="PROGRESS_PLAN_DIGEST_REQUIRED")
+        raise WKError("请 ProjectManagerAgent 先运行 wk progress 预览，核对后用返回的 --plan-digest 推进一步。", code="PROGRESS_PLAN_DIGEST_REQUIRED")
     ns = argparse.Namespace(task_dir=args.task_dir, agent=agent, apply=True, preview=False,
         plan_digest=args.plan_digest, json=True, impact_plan="", _single_action=True)
     with task_writer_lock(Path(args.task_dir)):
@@ -1503,7 +1507,10 @@ def _command_finish_locked(args: argparse.Namespace) -> int:
     tasks = [t for t in long_task.runtime_tasks(task_dir) if t.get("phase") == phase
              and (not getattr(args, "task_id", "") or t.get("id") == args.task_id)]
     if getattr(args, "task_id", "") and not tasks:
-        raise WKError("当前阶段不存在指定 task ID", code="FINISH_TASK_NOT_FOUND")
+        raise WKError("指定的任务编号不在当前阶段。请从 wk status 核对任务编号，或请 ProjectManagerAgent 补齐任务计划。",
+                      code="FINISH_TASK_NOT_FOUND")
+    if not tasks and state.get("task_status") != "COMPLETED":
+        return emit_result(missing_selector([], action="finish"), args, exit_code=2)
     results = []
     for task in tasks:
         commands = list(task.get("validation_commands") or [])
@@ -1545,8 +1552,8 @@ def _command_finish_locked(args: argparse.Namespace) -> int:
             except (ValueError, OSError) as exc:
                 results.append({"status": "BLOCKED", "command": command, "error": error_record(exc)})
     verification = task_verify.run_verification(task_dir, "task-health", evidence_scope="current")
-    decision = _package(args, "finish", write_cache=True)
     failed = any(item.get("status") != "PASSED" for item in results) or verification.get("overall") != "PASSED"
+    decision = _package(args, "finish", write_cache=not failed)
     cls = result_classification(decision)
     status = "BLOCKED" if failed or cls == "BLOCKED" else ("DONE" if cls == "COMPLETED" else "PARTIAL")
     result = project_result(decision, action="finish")
