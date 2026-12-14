@@ -1,6 +1,6 @@
 # Package Changes
 
-## 0.3.0 DEVELOPMENT
+## 0.3.0 STABLE
 
 Runtime compatibility remains 1.0. This package uses storage model 6.
 
