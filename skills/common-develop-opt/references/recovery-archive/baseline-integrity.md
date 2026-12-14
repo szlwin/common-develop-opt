@@ -35,3 +35,5 @@ python3 scripts/baseline_guard.py -g ProjectManagerAgent status --json
 关键文件清单只由 `assets/package/release-contract.json#criticalBaselineFiles` 维护。版本、RC 阶段和基线标签也只读取 Release Contract，不在 `SKILL.md` 或本 Reference 复制当前值。
 
 发布收口可使用 `baselineMode=IMPLEMENTATION_COMMIT_WITH_RELEASE_ENVELOPE`：`baselineTag` 指向已完成实现的提交，当前 HEAD 只能是其单个发布封装提交，且变化仅限 `releaseEnvelopeFiles`。这是为避免发布契约自引用提交哈希；普通提交漂移仍然返回 `DIVERGED`。
+
+发布提交只包含变更记录、发布契约、资源索引和文件清单。资源索引记录发布契约的摘要，必须同时重新生成。基线检查会核对提交中全部文件的路径，完整自检还会逐项验证索引与清单。仓库外的安装副本用安装诊断和完整自检检查文件，Git 基线在源码仓库核对。

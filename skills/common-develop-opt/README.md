@@ -18,7 +18,7 @@ For failures, use [the fault-code index](references/fault-codes.md). Machine
 shapes come from `assets/**/*.schema.json`; implementation authority is listed in
 [the authority map](references/authority-map.json).
 
-## Development Package Setup
+## Package Setup
 
 The package is self-contained and has no symbolic links. Distribute the complete
 `common-develop-opt/` directory, including `requirements.txt`, tests, resource
@@ -58,9 +58,9 @@ $SkillPackage = "C:\path\to\common-develop-opt"
 & $SkillPython -B "$SkillPackage\scripts\wk.py" help --json
 ```
 
-Keep the environment active when executing generated commands or running the
-full gate: commands using `python3` must resolve to the same environment as the
-initial CLI. Calling the venv executable alone does not change subprocess PATH.
+Generated commands use the current Python executable. Windows defaults to
+CMD. Set `$env:WK_SHELL = 'powershell'` in a PowerShell session before
+requesting commands. Project validation commands retain their original shell.
 
 For package maintenance, run `scripts/quality_gate.py -g ProjectManagerAgent
 --profile full --json` with the same Python and absolute script path. Ordinary
@@ -73,10 +73,6 @@ logical addresses remain supported through the resource resolver; opening a
 removed flat filesystem alias directly is no longer supported. Copying a package
 preserves its catalogs and generated index; queries never need to recreate links.
 
-The package remains `0.3.0 DEVELOPMENT`, with Runtime compatibility version `1.0`.
-Local validation covers macOS with Python 3.9. Windows uses `msvcrt` for the
-same non-blocking task and checkpoint locks; run the package checks on the
-target Windows Python before treating a Windows installation as certified.
-Linux and Windows execution are not certified by the macOS results. This setup
-does not prepare a formal release or authorize Git push, deployment, or
-replacement of an existing installation.
+For the package version and release status, see [the change log](CHANGELOG.md).
+Run the release baseline check from the source checkout. A staged installation
+can verify its files and dependencies with `wk doctor --installation`.

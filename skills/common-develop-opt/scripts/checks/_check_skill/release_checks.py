@@ -220,6 +220,9 @@ def check_release_baseline_contract(contract: dict[str, Any], result: CheckResul
         result.errors.append("release contract baselineMode must use the canonical release envelope mode")
     envelope_files = release.get("releaseEnvelopeFiles")
     expected_envelope_files = {"CHANGELOG.md", "assets/package/release-contract.json", "FILE_MANIFEST.sha256"}
+    if stage == "STABLE":
+        # Both index sections hash the release contract as an input.
+        expected_envelope_files.add("assets/resource-index.json")
     if not isinstance(envelope_files, list) or set(envelope_files) != expected_envelope_files:
         result.errors.append("release contract releaseEnvelopeFiles must cover only the canonical release metadata files")
 

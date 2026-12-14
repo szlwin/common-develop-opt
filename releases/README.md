@@ -9,3 +9,5 @@ Each release note should record:
 - changed Skill behavior, Contract, Reference, or CLI surface;
 - migration or compatibility notes;
 - known exceptions, deferred findings, and verification results.
+
+- [common-develop-opt v0.3.0](v0.3.0.md) · 2026-12-14

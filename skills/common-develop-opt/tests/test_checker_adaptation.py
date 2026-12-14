@@ -164,11 +164,17 @@ from pathlib import Path
 from checks._check_skill.layout import ROOT
 from checks._check_skill.package_identity import validate_identity
 assert not validate_identity(ROOT),validate_identity(ROOT)
-assert 'RELEASE_NOT_PREPARED' in validate_identity(ROOT,profile='release')
+release_path = 'assets/package/release-contract.json'
+stage = json.loads((ROOT/release_path).read_text(encoding='utf-8'))['releaseStage']
+assert ('RELEASE_NOT_PREPARED' in validate_identity(ROOT,profile='release')) == (stage == 'DEVELOPMENT')
 with tempfile.TemporaryDirectory() as d:
  root=Path(d)
  for name in ('assets/package.json','assets/package/release-contract.json','assets/runtime/runtime-contract.json','CHANGELOG.md'):
   dest=root/name;dest.parent.mkdir(parents=True,exist_ok=True);shutil.copy2(ROOT/name,dest)
+ release=json.loads((root/release_path).read_text(encoding='utf-8'))
+ release.update(releaseStage='DEVELOPMENT', baselineTag=None, baselineMode='PACKAGE_MANIFEST')
+ (root/release_path).write_text(json.dumps(release),encoding='utf-8')
+ assert 'RELEASE_NOT_PREPARED' in validate_identity(root,profile='release')
  path=root/'assets/package.json';value=json.loads(path.read_text());value['version']='99.0';path.write_text(json.dumps(value))
  assert 'PACKAGE_IDENTITY_MISMATCH' in validate_identity(root)
 ''')

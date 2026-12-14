@@ -1,5 +1,18 @@
 # Package Changes
 
+## 0.3.0 DEVELOPMENT
+
+Runtime compatibility remains 1.0. This package uses storage model 6.
+
+- Generated commands use the active Python interpreter, including virtual
+  environments and paths with spaces. Set WK_SHELL for PowerShell.
+- Check an installation before creating a project with wk doctor --installation.
+- Resume the active task without duplicating its attempt or validation evidence.
+- Detect changed resource mappings on Windows even when modification times
+  and file sizes are unchanged.
+- Keep the CD-P0-01 security exception and the CD-P2-14 deferral for concurrent
+  external Git index changes.
+
 ## Cross-platform writer locks
 
 - Replaced direct `fcntl` imports with one shared lock adapter: POSIX uses
@@ -93,19 +106,12 @@
   Runtime Contract keeps its canonical command-surface pointer. The 39 declared
   CLIs and their authorization boundaries are unchanged.
 
-## 0.3.0 DEVELOPMENT
-
-Unreleased development package. The Runtime Contract retains compatibility
-version 1.0; this does not identify a published version of this package.
-Upstream release metadata is preserved under `upstreamProvenance` in the
-[Release Contract](assets/package/release-contract.json).
+## Package structure
 
 - Classified References and Assets retain the original development workflows.
 - The full checker follows classified sources and preserved CLI implementations.
 - Candidate services write derived observations only. Formal phase progression,
   Evidence registration and independent Review remain owned by the task runtime.
-- Development integrity uses the package manifest. A formal release requires a
-  prepared release contract, release materials and a verified clean Git baseline.
 - Current documents, contracts and command outputs use classified resource paths.
   Catalog logical addresses remain compatible through the resolver; former flat
   filesystem aliases and their symbolic links have been removed.

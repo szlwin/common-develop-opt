@@ -59,7 +59,7 @@ def _package_root(repo: Path | None) -> Path:
     candidate = repo.resolve()
     if (candidate / "assets/asset-catalog.json").is_file() or (candidate / "assets" / 'package/release-contract.json').is_file():
         return candidate
-    nested = candidate / "skills" / "common-develop"
+    nested = candidate / "skills" / "common-develop-opt"
     if (nested / "assets" / 'package/release-contract.json').is_file():
         return nested
     return candidate
@@ -198,11 +198,19 @@ def inspect_baseline(repo: Path | None = None, baseline_tag: str | None = None, 
         parent_commit = parent_result.stdout.strip() if parent_result.returncode == 0 else ""
         range_result = _git(git_root, "rev-list", "--count", f"{baseline_commit}..{head_commit}", check=False)
         expected_drift = envelope_files & set(critical_files)
+        # Check every committed path, including non-critical files. The index
+        # is derived from the release contract and must be regenerated with it.
+        changed = set(_git(git_root, "diff", "--no-renames", "--name-only",
+                           baseline_commit, head_commit, "--").stdout.splitlines())
+        expected_paths = {_git_relative_package_path(package_root, git_root, path)
+                          for path in envelope_files}
         envelope_result.update({
             "parentCommit": parent_commit or None,
             "parentMatchesBaseline": parent_commit == baseline_commit,
             "singleCommitFromBaseline": range_result.stdout.strip() == "1",
-            "driftIsEnvelopeOnly": drift_paths == expected_drift,
+            "driftIsEnvelopeOnly": drift_paths == expected_drift and changed == expected_paths,
+            "unexpectedPaths": sorted(changed - expected_paths),
+            "missingPaths": sorted(expected_paths - changed),
         })
     release_envelope_clean = bool(
         envelope_files

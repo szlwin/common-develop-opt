@@ -43,7 +43,11 @@ def dependency_only():
 
 def main():
     REPORTS.mkdir(exist_ok=True)
-    baseline = run("baseline", [ROOT / "scripts/baseline_guard.py", "status", "--require-clean", "--json"])
+    # The implementation commit is available only in the source checkout.
+    # Doctor and the full suite still verify the independently installed copy.
+    source = Path(os.environ["GITHUB_WORKSPACE"]) / "skills/common-develop-opt"
+    baseline = run("baseline", [ROOT / "scripts/baseline_guard.py", "status",
+                                "--repo", source, "--require-clean", "--json"])
     doctor = run("installation", [ROOT / "scripts/wk.py", "doctor", "--installation", "--json"])
     gate = run("full", [ROOT / "scripts/quality_gate.py", "--profile", "full", "--json"])
     report = json.loads(gate.stdout)
