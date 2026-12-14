@@ -118,15 +118,14 @@ class LifecycleMatrixTests(AttemptFixture):
             run.assert_not_called()
 
     def test_timeout_preserves_partial_output(self):
+        self.command = self.command.replace("print(42)", "import time; print(42, flush=True); time.sleep(3)")
+        self._set_validation_command(self.command)
         self.attempt = self._start()
-        failure = command_evidence.subprocess.TimeoutExpired(self.command, 1, output=b"partial")
-        with patch.object(command_evidence.subprocess, "run", side_effect=failure), patch.object(
-            command_evidence, "_persist_result",
-        ) as persist:
-            self.run_validation(timeout=1)
-        result = persist.call_args.kwargs
-        self.assertTrue(result["timed_out"])
-        self.assertEqual((124, b"partial", 1), (result["returncode"], result["stdout"], result["timeout_seconds"]))
+        outcome = self.run_validation(timeout=1)
+        self.assertEqual((124, True, 1), (outcome["exitCode"], outcome["timedOut"], outcome["timeoutSeconds"]))
+        record = long_task.storage.read_json(self.task_dir / outcome["commandResultRef"], default={})
+        self.assertEqual("42", record["output"].strip())
+        self.assertEqual(self.command, record["command"])
 
     def test_old_validation_keeps_original_evidence_key(self):
         from runtime._wk.command_paths import validation_argv

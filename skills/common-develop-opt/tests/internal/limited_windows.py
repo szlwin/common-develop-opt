@@ -1,7 +1,6 @@
 """Run the regular path suite and a privilege-only symlink check as a Windows user."""
 import ctypes
 from ctypes import wintypes
-import getpass
 from pathlib import Path
 import sys
 import tempfile
@@ -32,7 +31,14 @@ class PrivilegeTest(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    print("Windows user", getpass.getuser(), file=sys.stderr)
+    # Start-Process inherits the runner's USERNAME. Query the process token.
+    name = ctypes.create_unicode_buffer(257)
+    length = wintypes.DWORD(len(name))
+    if not ctypes.WinDLL("advapi32", use_last_error=True).GetUserNameW(name, ctypes.byref(length)):
+        raise ctypes.WinError(ctypes.get_last_error())
+    print("Windows user", name.value, file=sys.stderr)
+    if name.value.casefold() != "wklimited":
+        sys.exit("Unexpected Windows account")
     suite = unittest.defaultTestLoader.discover(str(Path(__file__).resolve().parents[1]), "test_resource_paths.py")
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(PrivilegeTest))
     result = unittest.TextTestRunner(verbosity=2).run(suite)

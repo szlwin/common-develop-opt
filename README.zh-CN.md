@@ -101,6 +101,22 @@ cp -R skills/common-develop-opt .agents/skills/common-develop-opt
 
 安装后通过 `$common-develop-opt` 触发。运行包在 `requirements.txt` 中声明 Python 依赖（当前为 `jsonschema`），建议安装到独立虚拟环境；详细更新、路径选择和排障说明见 [INSTALL.md](INSTALL.md)。
 
+### 在项目目录检查安装
+
+即使还没有 `project_doc`，也能运行 `wk doctor --installation`。请用实际启动任务的 Python 执行。下面以 Windows PowerShell 全局安装为例。
+
+```powershell
+$env:WK_SHELL = 'powershell'
+$env:PYTHONUTF8 = '1'
+$Python = "$HOME\.codex\skill-envs\common-develop-opt\Scripts\python.exe"
+$Wk = "$HOME\.codex\skills\common-develop-opt\scripts\wk.py"
+& $Python $Wk doctor --installation --json
+```
+
+如果提示找不到依赖，先看 `python` 指向哪个解释器。按失败项的提示处理后，复制 `recheckCommand` 复查。诊断会清理临时文件，不会安装依赖或修改权限。
+
+Windows 默认生成 CMD 命令，PowerShell 每次开新终端后都要先设置 `WK_SHELL`。macOS 和 Linux 默认生成 Bash 命令。这个设置只影响复制到终端的命令。项目声明的验证命令仍按原来的方式执行。其他终端的示例见[安装指南](INSTALL.md#check-setup-from-a-project-directory)。
+
 ## 最短使用流程
 
 从本仓库根目录执行时，脚本路径带 `skills/common-develop-opt/` 前缀；从安装目录执行时可以去掉此前缀。`--doc-root` 指向目标项目的文档根目录（必须包含 `version/`，不能指向版本目录本身），下文示例假定该目录位于当前工作目录并命名为 `project_doc`；它不是本仓库自带的目录。
@@ -395,6 +411,8 @@ python3 skills/common-develop-opt/scripts/long_task.py help \
 - 当前发布保留 `CD-P0-01` 安全例外；`CD-P2-14` 的外部 Git index 竞争窗口按当前范围暂缓。
 
 ## 验证和维护
+
+[使用评估与改进建议](docs/skill-assessment.zh-CN.md)记录了 Windows 兼容性和归档测试出错的原因。[改进执行计划](docs/skill-execution-plan.zh-CN.md)列出了后续分工和验收步骤。
 
 ```bash
 cd skills/common-develop-opt

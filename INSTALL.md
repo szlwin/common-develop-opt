@@ -26,7 +26,7 @@ After installation, invoke the Skill as `$common-develop-opt`. Do not copy `skil
 
 ## Python dependencies
 
-The package declares its runtime dependencies in `requirements.txt` (currently `jsonschema`). Prefer a dedicated virtual environment and install them before running package commands:
+Use Python 3.9 or newer. The package declares its runtime dependencies in `requirements.txt` (currently `jsonschema`). Prefer a dedicated virtual environment and install them before running package commands:
 
 ```sh
 python3 -m venv /absolute/path/to/skill-venv
@@ -46,12 +46,15 @@ $Venv = Join-Path $HOME '.codex\skill-envs\common-develop-opt'
 py -3 -m venv $Venv
 $Python = Join-Path $Venv 'Scripts\python.exe'
 & $Python -m pip install -r "$Skill\requirements.txt"
+$env:WK_SHELL = 'powershell'
+$env:PYTHONUTF8 = '1'
+& $Python "$Skill\scripts\wk.py" doctor --installation
 & $Python -X utf8 "$Skill\scripts\check_skill.py" -g ProjectManagerAgent --json
 & $Python -X utf8 "$Skill\scripts\quality_gate.py" -g ProjectManagerAgent --profile full --json
 ```
 
 If you already have a Python environment with the dependencies, set
-`$Python` to that interpreter and run the two checks directly. Windows task
+`$Python` to that interpreter and run the checks directly. Windows task
 validation commands use the system command shell (normally `cmd.exe`).
 Write commands for that shell even when starting the Skill from PowerShell.
 
@@ -59,6 +62,37 @@ Check `summary.skippedUnitTests` in the full report. Windows error 1314 means
 the account could not create a symbolic link. For complete coverage, rerun
 the suite in an environment that permits symlinks, such as a Windows machine
 with Developer Mode enabled. Normal Skill use does not require this permission.
+
+## Check setup from a project directory
+
+Use the same interpreter that will run the task. You can run this before
+creating `project_doc`. The default project root is the current directory.
+For another existing directory, add `--project-root` followed by its path.
+
+Bash (macOS or Linux)
+
+```bash
+/absolute/path/to/skill-venv/bin/python "$HOME/.codex/skills/common-develop-opt/scripts/wk.py" doctor --installation --json
+```
+
+Windows Command Prompt
+
+```bat
+set "WK_SHELL=cmd"
+set "PYTHONUTF8=1"
+"%USERPROFILE%\.codex\skill-envs\common-develop-opt\Scripts\python.exe" "%USERPROFILE%\.codex\skills\common-develop-opt\scripts\wk.py" doctor --installation --json
+```
+
+For PowerShell, use the setup above. Set `WK_SHELL` in each new session before
+requesting commands. By default, Windows produces CMD commands and other
+systems produce Bash commands. This setting only changes the commands you
+copy from the CLI. The project keeps its declared validation commands.
+
+Check `python` first if a dependency appears to be missing. The diagnostic
+also checks package hashes, Git, UTF-8, directory access, symbolic links,
+CLI startup and conflicting project declarations. It removes its temporary
+files. It does not install packages, change permissions or apply repairs.
+After fixing an issue, copy `recheckCommand` from the JSON report.
 
 ## Run from the repository
 
