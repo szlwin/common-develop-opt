@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from . import reason_codes as rc
+from .phase_policy import lightweight_review_not_requested
 from document_core import storage
 
 
@@ -252,7 +253,9 @@ def evaluate(task_dir: Path, runtime: Any, *, validation: tuple | None = None) -
                 "legalActions": ["manual_review.prepare", "manual_review.submit"],
             })
             return base
-        if review.get("status") != "PASSED":
+        if lightweight_review_not_requested(state, review, runtime.active_phase_reviewers(task_dir, state, phase, review)):
+            base["satisfied"].append("lightweight mode has no assigned collaboration reviewers")
+        elif review.get("status") != "PASSED":
             base.update({
                 "classification": "REVIEW_REQUIRED", "currentState": "REVIEW_PENDING",
                 "reasonCodes": [rc.REVIEW_REQUIRED],
@@ -261,7 +264,8 @@ def evaluate(task_dir: Path, runtime: Any, *, validation: tuple | None = None) -
                 "legalActions": ["manual_review.prepare", "manual_review.submit"],
             })
             return base
-        base["satisfied"].append("required collaboration Review passed for current exact revision")
+        else:
+            base["satisfied"].append("required collaboration Review passed for current exact revision")
 
     gaps = _trace_gaps(runtime, task_dir)
     if gaps:

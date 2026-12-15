@@ -33,7 +33,7 @@ from runtime._long_task.evidence_gate import (
 )
 from runtime._long_task.phase_policy import (
     actual_work_mode_state, phase_input_revisions, phase_predecessors,
-    phase_skip_allowed, rebind_phase_task_inputs,
+    phase_skip_allowed, rebind_phase_task_inputs, lightweight_review_not_requested, reduced_predecessors,
 )
 from runtime._long_task.state_access import (
     append_task_events_payloads, load_task_history, read_static_task_plan,
@@ -171,7 +171,9 @@ def command_publish_artifact(args: argparse.Namespace) -> int:
     artifact['status'] = 'IN_PROGRESS'
     if isinstance(review, dict):
         review['artifact_revision'] = revision
-        review['status'] = 'IN_REVIEW'
+        if not ((state.get('work_mode') or {}).get('lightweight')
+                and lightweight_review_not_requested(state, review, reviewers)):
+            review['status'] = 'IN_REVIEW'
     next_agent = reviewers[0] if reviewers else (state.get('project_manager_agent') or PROJECT_MANAGER_AGENT)
     next_action = (
         f'由 {next_agent} 审查 {phase}@{revision}'
@@ -191,7 +193,7 @@ def command_publish_artifact(args: argparse.Namespace) -> int:
     expected_input_revisions = {
         predecessor: state['artifact_revisions'][predecessor]['revision']
         for predecessor in phase_predecessors(
-            phase, bool(actual_work_mode_state(task_dir).get('minimal'))
+            phase, reduced_predecessors(state)
         )
     }
     expected_changed_files = list(dict.fromkeys(

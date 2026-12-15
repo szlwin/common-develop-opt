@@ -191,6 +191,35 @@ class OrderExercise(unittest.TestCase):
         self.assertFalse(output.exists())
         self.assertEqual(history, [digest(p) for p in [archive, inputs, *results]])
 
+    def test_archive_order_documents_from_measured_candidate(self):
+        from order_archive_fixture import archive_order
+        _, descriptor, _ = self.seal_order()
+        # In the standard task the real phase Reviewer is still required.
+        with self.assertRaisesRegex(ValueError, "collaboration Review"):
+            long_task.command_finalize_phase(argparse.Namespace(task_dir=self.task, agent=AGENT))
+        snapshots = [(self.root / item["path"], item["sha256"])
+                     for group in ("evidenceFiles", "dependencyFiles", "sourceFiles")
+                     for item in descriptor[group]]
+        before = digest(self.task / "task_events.jsonl")
+        archive_order(self, self.root, REVISION, snapshots)
+        self.assertEqual(before, digest(self.task / "task_events.jsonl"))
+
+    def test_no_review_requires_explicit_lightweight_policy_and_no_assignments(self):
+        from runtime._long_task.phase_policy import lightweight_review_not_requested as omitted
+        self.start("-f", "订单归档", "--classification", "new-requirement", "-ws")
+        with contextlib.redirect_stdout(io.StringIO()):
+            long_task.command_sync_work_mode(argparse.Namespace(task_dir=self.task, agent=AGENT))
+        state = long_task.runtime_state(self.task)
+        review = state["collaboration_reviews"][self.phase]
+        self.assertTrue(omitted(state, review, []))
+        self.assertFalse(omitted(state, review, ["RequirementAnalysisAgent"]))
+        self.assertFalse(omitted(dict(state, work_mode={}), review, []))
+        self.assertFalse(omitted(dict(state, work_policy={}), review, []))
+        for status in ("IN_REVIEW", "BLOCKED", "REWORK"):
+            self.assertFalse(omitted(state, dict(review, status=status), []))
+        for key in ("additional_reviewers", "required_reviewers", "independent_conclusions"):
+            self.assertFalse(omitted(state, dict(review, **{key: ["RequirementAnalysisAgent"]}), []))
+
     def test_bug_keeps_red_and_green_command_evidence(self):
         self.start("-b", "订单列表切换状态后保留了旧页码")
         path = self.root / "orders.py"

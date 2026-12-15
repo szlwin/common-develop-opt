@@ -128,6 +128,26 @@ def historical_lightweight_mode(state: dict[str, Any] | None) -> bool:
     return bool(mode_state.get('lightweight') or mode_state.get('lightweight_waived'))
 
 
+def lightweight_review_not_requested(state, review, reviewers):
+    """Only a phase published without assignments in pair mode may omit Review.
+
+    PENDING distinguishes this from a standard IN_REVIEW candidate followed
+    by a mode switch. Never synthesize a passed conclusion or clear a finding.
+    """
+    policy = state.get('work_policy') or {}
+    return bool(
+        historical_lightweight_mode(state) and policy.get('mode') in {'lightweight', 'lightweight_closed'}
+        and policy.get('review') == 'not_requested' and not review.get('required_reviewers')
+        and review.get('status') == 'PENDING' and not reviewers
+        and not review.get('independent_conclusions') and not review.get('additional_reviewers')
+    )
+
+
+def reduced_predecessors(state):
+    mode = state.get('work_mode') or {}
+    return bool(mode.get('minimal') or mode.get('lightweight') or mode.get('skipped_phases'))
+
+
 def validate_work_mode_state(task_dir: Path, state: dict[str, Any], errors: list[str]) -> dict[str, Any]:
     recorded = state.get('work_mode')
     if not isinstance(recorded, dict):
