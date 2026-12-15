@@ -393,16 +393,16 @@ def transactional_write(payloads: dict[Path, bytes]) -> None:
             path.parent.mkdir(parents=True, exist_ok=True)
             backups[path] = path.read_bytes() if path.exists() else None
             temporary = path.with_name(path.name + ".tmp")
-            temporary.write_bytes(content)
             temporary_paths[path] = temporary
+            temporary.write_bytes(content)
         for path, temporary in temporary_paths.items():
-            os.replace(temporary, path)
+            # A signal can arrive after the rename but before Python resumes.
             replaced.append(path)
-    except OSError:
-        for temporary in temporary_paths.values():
-            if temporary.exists():
-                temporary.unlink()
+            os.replace(temporary, path)
+    except BaseException:
         for path in reversed(replaced):
+            if temporary_paths[path].exists():
+                continue  # rename failed before changing this target
             previous = backups[path]
             if previous is None:
                 path.unlink(missing_ok=True)
@@ -411,6 +411,9 @@ def transactional_write(payloads: dict[Path, bytes]) -> None:
                 rollback.write_bytes(previous)
                 os.replace(rollback, path)
         raise
+    finally:
+        for temporary in temporary_paths.values():
+            temporary.unlink(missing_ok=True)
 
 
 def merge_digest(
@@ -1017,9 +1020,15 @@ def command_archive(args: argparse.Namespace) -> int:
     with _archive_writer(args.doc_root):
         pending = gather_pending(args)
         if not pending.records and not pending.artifact_merges:
+            manifest = load_manifest(Path(args.doc_root))
+            if any(item.get("version") == args.version and item.get("module") == args.module
+                   for item in manifest.get("archives", [])):
+                portal = document_portal.validate_existing(Path(args.doc_root), versions=[args.version])
+                if not portal["valid"]:
+                    raise MergeError("; ".join(portal["errors"]))
             if getattr(args, "audit_bundle", False):
                 from document_core._merge_docs.archive_output import export_existing_audit
-                payloads = export_existing_audit(Path(args.doc_root), args, load_manifest(Path(args.doc_root)))
+                payloads = export_existing_audit(Path(args.doc_root), args, manifest)
                 transactional_write(payloads)
             print("增量已合并，无需重复执行")
             return 0

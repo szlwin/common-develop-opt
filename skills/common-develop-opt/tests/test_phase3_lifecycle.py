@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import argparse
 import contextlib
-from dataclasses import replace
 import hashlib
 import io
 import json
@@ -20,13 +19,16 @@ from application_services import discover_artifacts, seal_candidate, submit_revi
 from artifact_identity import identity
 from candidate_inputs import GROUPS
 from diagnostic_io import digest_manifest
-from document_core import acceptance, evidence, requirement_doc
+from document_core import acceptance, evidence, requirement_doc, storage
 from publish_candidate import recover_publish
 from runtime import long_task, request_intake
 from runtime._long_task.command_evidence import run_and_register
 
 SAMPLE = Path(__file__).resolve().parent / "fixtures" / "order_filter"
 REVISION = "108b7e8c9587c5d05f3c5792084bb1c019c9182d"
+
+
+ORDER_CASES = ("OrderTests.test_filter", "OrderTests.test_page OrderTests.test_toggle", "OrderTests.test_page")
 
 
 def digest(path):
@@ -58,11 +60,52 @@ class OrderExercise(unittest.TestCase):
         }.items():
             self.assertEqual(expected, digest(self.root / name), name)
 
-    def start(self, *flags):
+    def order_traces(self, existing):
+        lines = (self.root / "requirement.md").read_text(encoding="utf-8").splitlines()
+        sources = []
+        for i in (1, 2):
+            key = f"AC-ORD-{i}"
+            line, = [line for line in lines if line.startswith("- " + key)]
+            sources.append(requirement_doc.TraceSource(f"TR-ORD-{i}", "ORD-F01", (), (key,), (), (), (), (),
+                "PENDING", source_digest=hashlib.sha256(line.encode()).hexdigest()))
+        return requirement_doc.merge_traceability(existing, sources, source_path="requirement.md",
+            names={"ORD-F01": lines[0].strip("# ")}, requirement_id="ORD")
+
+    def configure_order_plan(self):
+        # Supply the sample project's static inputs before the first attempt.
+        plan = storage.read_json(storage.path(self.task, "plan"))
+        task, = plan["tasks"]
+        self.traces, _ = self.order_traces([])
+        task["acceptance_trace_ids"] = [trace["id"] for trace in self.traces]
+        task["validation_commands"].extend(self.commands[case] for case in ORDER_CASES[:2])
+        for trace, case in zip(self.traces, ORDER_CASES):
+            trace.update(plan_task_ids=[task["id"]], test_case_ids=case.split())
+        storage.write_json(storage.path(self.task, "traceability"), {"schema_version": 1, "items": self.traces})
+        storage.write_json(storage.path(self.task, "plan"), plan)
+
+    def start(self, *flags, order=False, modules=False):
         code, task, _, err = run_wk(["start", "--doc-root", str(self.root / "project_doc"),
             "--version", "V_TEST", *flags, "--apply"])
         self.assertEqual(0, code, err)
         self.task = Path(task["taskDir"])
+        python = f'"{sys.executable}"' if os.name == "nt" else shlex.quote(sys.executable)
+        self.commands = {case: f"{python} -B check_orders.py {case}" for case in ORDER_CASES}
+        if order:
+            self.configure_order_plan()
+        elif "-b" in flags:
+            plan = storage.read_json(storage.path(self.task, "plan"))
+            plan["tasks"][0]["validation_commands"].append(self.commands[ORDER_CASES[2]])
+            storage.write_json(storage.path(self.task, "plan"), plan)
+        if modules:
+            plan = storage.read_json(storage.path(self.task, "plan"))
+            entry, = plan["tasks"]
+            plan["tasks"] = [dict(entry, id=key, logical_task_id=key, feature_id=f"{key}-F01",
+                title=title, depends_on=deps) for key, title, deps in (
+                    ("ORD", "订单模块提供订单状态", []), ("PAY", "支付模块消费订单状态", ["ORD"]))]
+            storage.write_json(storage.path(self.task, "plan"), plan)
+            self.owner = entry["owner_agent"]
+            self.phase = entry["phase"]
+            return
         code, begin, _, err = run_wk(["begin", "--task-dir", str(self.task)])
         self.assertEqual(0, code, err)
         self.owner = begin["requiredAgent"]
@@ -73,22 +116,37 @@ class OrderExercise(unittest.TestCase):
         self.attempt = started["attempt"]["attemptId"]
 
     def execute(self, case, revision, expected):
-        python = f'"{sys.executable}"' if os.name == "nt" else shlex.quote(sys.executable)
-        result = run_and_register(self.task, agent=self.owner, command=f"{python} -B check_orders.py {case}",
+        task, = long_task.runtime_tasks(self.task)
+        result = run_and_register(self.task, agent=self.owner, command=self.commands[case],
             revision=revision, phase=self.phase, cwd=self.root, mutation_scope="taskFacts",
-            timeout=30, scope_refs=[case], attempt_id=self.attempt)
+            timeout=30, scope_refs=[case, f"TR-ORD-{1 if case == ORDER_CASES[0] else 2}"],
+            attempt_id=self.attempt, declared_commands=task["validation_commands"])
         self.assertEqual(expected, result["exitCode"], result)
         entry = evidence.require_evidence(self.task, result["evidenceId"], expected_revision=revision,
                                           expected_phase=self.phase)
         self.assertEqual(result["commandResultRef"], entry["command_result_ref"])
         return result
 
-    def test_order_acceptance_and_sealed_inputs(self):
-        self.start("-f", "订单列表按状态筛选", "--classification", "new-requirement")
-        results = []
-        for i, case in enumerate(("OrderTests.test_filter", "OrderTests.test_page OrderTests.test_toggle"), 1):
-            result = self.execute(case, REVISION, 0)
-            results.append(self.task / result["commandResultRef"])
+    def publish_order(self):
+        self.start("-f", "订单列表按状态筛选", "--classification", "new-requirement", order=True)
+        runs = [self.execute(case, REVISION, 0) for case in ORDER_CASES[:2]]
+        results = [self.task / run["commandResultRef"] for run in runs]
+        ids = [run["evidenceId"] for run in runs]
+        task, = long_task.runtime_tasks(self.task)
+        with contextlib.redirect_stdout(io.StringIO()):
+            long_task.command_finish_attempt(argparse.Namespace(task_dir=self.task, agent=self.owner,
+                attempt_id=self.attempt, status="PASSED", output_revision=REVISION, failure_type="",
+                failure_reason="", modified_file=[], command_ref=ids, evidence_ref=ids, auto_evidence=True,
+                check=task["validation_commands"][0], summary="订单筛选与翻页", next_action="", next_agent=AGENT))
+            acceptance.command_ensure_review(argparse.Namespace(task_dir=self.task, agent=AGENT,
+                phase=self.phase, revision=""))
+            long_task.command_publish_artifact(argparse.Namespace(task_dir=self.task, agent=self.owner,
+                attempt_id=self.attempt, evidence_id=[], open_risk=[], stage_result=""))
+        outcome, = long_task.load_task_history(self.task)["outcomes"]
+        self.assertEqual(REVISION, outcome["output_revision"])
+        self.assertTrue(set(ids).issubset(outcome["evidence_ids"]))
+        self.verified = []
+        for i, (case, result) in enumerate(zip(ORDER_CASES, runs), 1):
             key = f"AC-ORD-{i}"
             assertion = f"ASRT-ORD-{i}"
             acceptance.add_assertion(self.task, assertion_id=assertion, acceptance_id=key,
@@ -103,6 +161,12 @@ class OrderExercise(unittest.TestCase):
             verified = json.loads(output.getvalue())
             self.assertEqual(("VERIFIED", REVISION, [result["evidenceId"]]),
                 (verified["status"], verified["revision"], verified["evidence_ids"]))
+            self.verified.append(verified)
+        self.assertEqual([], long_task.validate_task(self.task)[0])
+        return results
+
+    def seal_order(self):
+        results = self.publish_order()
         descriptor = candidate(self.root, results)
         archive, inputs = self.root / "archive.json", self.root / "inputs.json"
         sealed = seal_candidate(self.root, descriptor, archive, inputs)
@@ -111,6 +175,11 @@ class OrderExercise(unittest.TestCase):
         self.assertEqual(REVISION, sealed["archive"]["revision"])
         self.assertEqual(2, len(sealed["review"]["inputs"]["evidenceFiles"]))
         print("ORD-FILTER", REVISION, "AC-ORD-1 AC-ORD-2", sealed["archive"]["reviewInputDigest"])
+        return results, descriptor, sealed
+
+    def test_order_acceptance_and_sealed_inputs(self):
+        results, descriptor, sealed = self.seal_order()
+        archive, inputs = self.root / "archive.json", self.root / "inputs.json"
         # A changed requirement may not reuse the prior review input set.
         history = [digest(p) for p in [archive, inputs, *results]]
         with (self.root / "requirement.md").open("a", encoding="utf-8") as out:
@@ -127,8 +196,9 @@ class OrderExercise(unittest.TestCase):
         path = self.root / "orders.py"
         fixed = path.read_bytes()
         path.write_bytes(fixed.replace(b"    if previous != status:\n        number = 1\n", b""))
+        self.assertEqual("a00901521aadf3a7acfc0b221b7bfab456ed9284ba82f21400ae42be511d396b", digest(path))
         case = "OrderTests.test_page"
-        red = self.execute(case, "bc30c94", 1)
+        red = self.execute(case, "bc30c94aec60199822b5e9b6ac00964a520ad86c", 1)
         path.write_bytes(fixed)
         green = self.execute(case, REVISION, 0)
         self.assertNotEqual(red["evidenceId"], green["evidenceId"])
@@ -143,7 +213,7 @@ class OrderExercise(unittest.TestCase):
 
     def test_payment_depends_on_orders_and_stops_if_missing(self):
         self.start("-f", "订单联动支付", "--classification", "new-requirement",
-                   "--changed-scope", "module:orders", "--changed-scope", "module:payment")
+                   "--changed-scope", "module:orders", "--changed-scope", "module:payment", modules=True)
         directory = self.root / "modules"
         directory.mkdir()
         profile = dict(schemaVersion=1, roots=["modules"], requiredArtifactIds=["ORD", "PAY"])
@@ -167,16 +237,26 @@ class OrderExercise(unittest.TestCase):
         self.assertIn(("PAY", "ORD", "DEPENDENCY_TARGET_MISSING"),
                       [(d.get("artifactId"), d.get("target"), d["code"]) for d in missing["diagnostics"]])
 
+        tasks = long_task.runtime_tasks(self.task)
+        self.assertEqual([("ORD-F01", []), ("PAY-F01", ["ORD"])],
+                         [(t["feature_id"], t["depends_on"]) for t in tasks])
+        before = digest(self.task / "task_events.jsonl")
+        with self.assertRaisesRegex(ValueError, "dependencies are not complete: .*ORD="):
+            long_task.command_start_attempt(argparse.Namespace(task_dir=self.task, task_id="PAY",
+                agent=self.owner, input_revision="", summary="支付", next_action=""))
+        self.assertEqual(before, digest(self.task / "task_events.jsonl"))
+        self.assertFalse(long_task.load_task_history(self.task)["attempts"])
+
     def test_changed_criterion_retains_unaffected_review_and_test_history(self):
-        sources = [requirement_doc.TraceSource(f"TR-ORD-{i}", "ORD-F01", (f"RULE-{i}",),
-            (f"AC-ORD-{i}",), (), (), (), (), "COVERED", source_digest=f"original-{i}") for i in (1, 2)]
-        options = dict(source_path="requirement.md", names={"ORD-F01": "订单列表按状态筛选"}, requirement_id="ORD")
-        items, _ = requirement_doc.merge_traceability([], sources, **options)
-        for i, item in enumerate(items, 1):
-            item.update(test_case_ids=[f"CASE-{i}"], verified_by_agents=["TestEvidenceReviewAgent"],
-                        verification_evidence_ids=[f"EVD-{i:06d}"])
-        sources[1] = replace(sources[1], source_digest="changed-page-size")
-        changed, report = requirement_doc.merge_traceability(items, sources, **options)
+        self.seal_order()
+        items = self.traces
+        for item, verified in zip(items, self.verified):
+            item.update(status="COVERED", verified_by_agents=[verified["verified_by_agent"]],
+                        verification_evidence_ids=verified["evidence_ids"])
+        path = self.root / "requirement.md"
+        path.write_text(path.read_text(encoding="utf-8").replace("条件不变时保留页码", "条件不变时也返回首页"),
+                        encoding="utf-8")
+        changed, report = self.order_traces(items)
         self.assertEqual(["TR-ORD-2"], report["stale"])
         self.assertEqual(items[0], changed[0])
         self.assertEqual("STALE", changed[1]["status"])

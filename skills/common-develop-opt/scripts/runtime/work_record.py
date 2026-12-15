@@ -89,7 +89,8 @@ def make_record_id(event: dict[str, Any], index: int = 1) -> str:
     event_id = str(event.get("event_id") or "").strip()
     if event_id.startswith("WR-") and RECORD_ID_PATTERN.fullmatch(event_id):
         return event_id
-    subject = event.get("task_id") or event.get("target_id") or event.get("event_type") or f"EVENT-{index:04d}"
+    # Different iterations of one task can complete in the same second.
+    subject = event.get("attempt_id") or event.get("task_id") or event.get("target_id") or event.get("event_type") or f"EVENT-{index:04d}"
     status = event.get("status") or "RECORDED"
     return f"WR-{compact_timestamp(str(event.get('timestamp') or ''))}-{safe_token(subject)}-{safe_token(status)}"
 

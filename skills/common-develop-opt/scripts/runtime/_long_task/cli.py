@@ -214,6 +214,8 @@ def _add_event_query_commands(subparsers, runtime: ModuleType) -> None:
     issue_parser.add_argument('--resolution-revision', default='')
     issue_parser.add_argument('--evidence-id', action='append', default=[])
     issue_parser.add_argument('--reason', default='')
+    issue_parser.add_argument('--risk', default='', help='impact of deferring a P0/P1 issue')
+    issue_parser.add_argument('--review-when', default='', help='when to reassess a deferred P0/P1 issue')
     issue_parser.set_defaults(func=runtime.command_issue_event)
 
     attempts_parser = subparsers.add_parser('attempts', help='read filtered attempt history as compact JSON')

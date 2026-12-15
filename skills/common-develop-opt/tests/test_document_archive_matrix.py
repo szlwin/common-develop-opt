@@ -278,6 +278,32 @@ class DocumentArchiveMatrixTests(ArchiveFixture):
         self.assertEqual(0, self.archive("--apply")[0])
         self.assertEqual(after, self.snapshot())
 
+    def test_interrupt_after_replace_never_leaves_a_false_commit(self):
+        self.prepare()
+        before = self.snapshot()
+        replace = os.replace
+        for checkpoint in ("first", "archive_manifest.yaml"):
+            replaced = []
+
+            def interrupt(source, target):
+                replace(source, target)
+                replaced.append(Path(target).name)
+                if (len(replaced) == 1 and checkpoint == "first") or (
+                        replaced[-1] == checkpoint and replaced.count(checkpoint) == 1):
+                    raise KeyboardInterrupt
+
+            with self.subTest(checkpoint=checkpoint):
+                with patch.object(merge_docs.os, "replace", side_effect=interrupt), self.assertRaises(KeyboardInterrupt):
+                    self.archive("--apply")
+                self.assertEqual(before, self.snapshot())
+        self.assert_archive()
+        self.assertTrue(merge_docs.document_portal.validate_existing(self.root)["valid"])
+        self.assertEqual(0, self.archive("--apply")[0])
+        (self.root / "docs" / "README.md").unlink()
+        broken = self.snapshot()
+        self.assertNotEqual(0, self.archive("--apply")[0])
+        self.assertEqual(broken, self.snapshot())
+
     def test_archive_rejects_wrong_agent_without_writes(self):
         self.prepare()
         before = self.snapshot()

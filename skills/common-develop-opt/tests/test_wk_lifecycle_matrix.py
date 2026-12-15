@@ -241,9 +241,9 @@ class LifecycleMatrixTests(AttemptFixture):
             self.task_dir, long_task.task_state_path(self.task_dir), document, state, [event], synced_at=timestamp)
         long_task.transactional_text_write(writes)
 
-        def transition(action, agent, revision=""):
+        def transition(action, agent, revision="", ids=(), **options):
             args = SimpleNamespace(task_dir=self.task_dir, agent=agent, issue_id=issue["id"], event_type=action,
-                resolution_revision=revision, reason="AC-ORD-2", evidence_id=[])
+                resolution_revision=revision, reason="AC-ORD-2", evidence_id=list(ids), **options)
             with contextlib.redirect_stdout(io.StringIO()):
                 return long_task.command_issue_event(args)
 
@@ -253,18 +253,51 @@ class LifecycleMatrixTests(AttemptFixture):
             self.assertIn(issue["id"], gate["blockers"])
             self.assertFalse(self.cli("progress", agent=reviewer)[1].get("applySteps"))
 
-        blocked()
-        transition("remediated", "DevelopAgent", "DEV-R02")
-        for action in ("verified", "closed"):
+        def denied(*args, **kwargs):
             before = self.snapshot()
             with self.assertRaises(ValueError):
-                transition(action, "DevelopAgent")
+                transition(*args, **kwargs)
             self.assertEqual(before, self.snapshot())
+
+        def republish(revision):
+            with contextlib.redirect_stdout(io.StringIO()):
+                long_task.command_reopen_phase(SimpleNamespace(task_dir=self.task_dir, agent=reviewer,
+                    from_phase="development", changed_phase="", source_revision="", confirmation_ref="",
+                    reason="AC-ORD-2", round=""))
+                attempt = self._start()
+                finish = self._finish_args(attempt, self.command)
+                finish.output_revision = revision
+                long_task.command_finish_attempt(finish)
+                long_task.acceptance.command_ensure_review(SimpleNamespace(
+                    task_dir=self.task_dir, agent=reviewer, phase="development", revision=""))
+                long_task.command_publish_artifact(SimpleNamespace(task_dir=self.task_dir, agent="DevelopAgent",
+                    attempt_id=attempt, evidence_id=[], open_risk=[], stage_result=""))
+            return long_task.load_task_history(self.task_dir)["attempts"][-1]["command_evidence_ids"]
+
+        blocked()
+        owner = "DevelopAgent"
+        first = long_task.load_task_history(self.task_dir)["attempts"][-1]["command_evidence_ids"]
+        denied("remediated", owner, "NONEXISTENT-R999", ["EVD-999999"])
+        denied("remediated", owner, "DEV-R01", first)
+        for action in ("rejected", "deferred"):
+            denied(action, reviewer)
+            transition("assigned", reviewer, owner_agent=reviewer)
+            denied(action, reviewer, ids=first, risk="漏单", review_when="下轮")
+            transition("assigned", reviewer, owner_agent=owner)
+        second = republish("DEV-R02")
+        blocked()
+        for ids in ([], first, ["EVD-999999"], second + ["EVD-999999"]):
+            denied("remediated", owner, "DEV-R02", ids)
+        transition("remediated", owner, "DEV-R02", second)
+        for action in ("verified", "closed"):
+            denied(action, owner)
+        denied("verified", reviewer, ids=first)
         transition("verified", reviewer)
         blocked()
-        transition("remediated", "DevelopAgent", "DEV-R03")
-        with self.assertRaises(ValueError):
-            transition("closed", reviewer)
+        third = republish("DEV-R03")
+        denied("closed", reviewer)
+        transition("remediated", owner, "DEV-R03", third)
+        denied("closed", reviewer)
         blocked()
         transition("verified", reviewer)
         transition("closed", reviewer)

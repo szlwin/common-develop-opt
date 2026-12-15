@@ -44,10 +44,8 @@ def blocking_issue_ids_for_phase_revision(
 ) -> list[str]:
     """Return unresolved findings that can invalidate the current phase.
 
-    A reopened phase may legitimately coexist with findings against a
-    superseded revision of the same phase or an invalidated downstream phase.
-    Global findings, findings against the current revision, and unresolved
-    upstream findings still block finalization and advancement.
+    Allow a reopened phase to produce a repair. Once published, it still
+    needs independent closure of earlier findings against that phase.
     """
     current_index = PHASES.index(phase)
     result = []
@@ -63,6 +61,7 @@ def blocking_issue_ids_for_phase_revision(
         if (
             not issue_revision
             or issue_revision == revision
+            or (revision and issue_phase == phase)
             or issue_phase not in PHASES
             or PHASES.index(issue_phase) < current_index
         ):

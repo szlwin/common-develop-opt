@@ -12,6 +12,8 @@
   independent verification before an issue can close.
 - Serialize archive writers per project and identify mismatched evidence
   revisions. Exercise rollback, lost replies and concurrent registrations.
+- Check published revisions and evidence for P0/P1 decisions, distinguish
+  attempts completed in the same second and roll back interrupted archives.
 - Preserve native exit codes in the PowerShell handoff test.
 - Runtime 1.0 and storage model 6 are unchanged. CD-P0-01 remains a security
   exception and CD-P2-14 remains deferred for concurrent external Git index changes.
