@@ -32,7 +32,7 @@ from runtime._long_task.evidence_gate import (
 )
 from runtime._long_task.phase_policy import (
     actual_work_mode_state, phase_input_revisions, phase_predecessors,
-    phase_skip_allowed, rebind_phase_task_inputs,
+    phase_skip_allowed, rebind_phase_task_inputs, lightweight_review_not_requested, reduced_predecessors,
 )
 from runtime._long_task.state_access import (
     append_task_events_payloads, load_task_history, read_static_task_plan,
@@ -62,6 +62,7 @@ def command_advance_phase(args: argparse.Namespace) -> int:
             f'or upstream revision: {critical}'
         )
     minimal = bool(actual_work_mode_state(task_dir).get('minimal'))
+    reduced = reduced_predecessors(state)
     if artifact.get('status') != 'PASSED' and not (phase_skip_allowed(current, minimal, state) and artifact.get('status') == 'NOT_APPLICABLE'):
         raise LifecycleError(f'cannot advance because current phase {current} is {artifact.get("status")}')
     if current == 'development' and bool((state.get('work_mode') or {}).get('architecture_review')):
@@ -134,7 +135,7 @@ def command_advance_phase(args: argparse.Namespace) -> int:
     if next_index >= len(phases):
         raise LifecycleError('no next executable phase')
     next_phase = phases[next_index]
-    for predecessor in phase_predecessors(next_phase, minimal):
+    for predecessor in phase_predecessors(next_phase, reduced):
         item = state['artifact_revisions'][predecessor]
         if item.get('status') != 'PASSED' and not (phase_skip_allowed(predecessor, minimal, state) and item.get('status') == 'NOT_APPLICABLE'):
             raise LifecycleError(f'cannot advance to {next_phase}; predecessor {predecessor} is {item.get("status")}')
@@ -150,7 +151,7 @@ def command_advance_phase(args: argparse.Namespace) -> int:
     state['next_action'] = f'开始 {next_phase} 阶段'
     state['last_gate'] = current
     state['checkpoint_at'] = timestamp
-    expected_inputs = phase_input_revisions(state, next_phase, minimal=minimal)
+    expected_inputs = phase_input_revisions(state, next_phase, minimal=reduced)
     rebound_task_ids: list[str] = []
     runtime_specs: list[dict[str, Any]] = []
     for task in tasks:
@@ -593,7 +594,9 @@ def command_finalize_phase(args: argparse.Namespace) -> int:
         raise LifecycleError(f'cannot finalize phase because current phase tasks are incomplete: {incomplete}')
     review = (state.get('collaboration_reviews') or {}).get(phase)
     if isinstance(review, dict):
-        if review.get('artifact_revision') != revision or review.get('status') != 'PASSED':
+        no_review = lightweight_review_not_requested(
+            state, review, active_phase_reviewers(task_dir, state, phase, review), task_dir=task_dir, phase=phase)
+        if review.get('artifact_revision') != revision or (review.get('status') != 'PASSED' and not no_review):
             raise LifecycleError(f'cannot finalize {phase} before collaboration Review passes for {revision}')
     ar_state = architecture_review_state(state)
     ar_transition, ar_transition_refs = resolve_architecture_finalize_transition(

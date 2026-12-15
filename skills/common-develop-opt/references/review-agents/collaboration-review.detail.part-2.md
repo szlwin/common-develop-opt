@@ -82,6 +82,12 @@ python3 scripts/review_contract.py show -g SecurityReviewAgent --profile code_re
 
 通用转换使用 `python3 scripts/long_task.py issue-event ...`；Manual Review finding 的创建/替换由 `manual_review.py` 直接追加相同事件。`owner_agent` 不得等于最终 `verified_by_agent`。
 
+P0/P1 的处理规则
+
+- 修复时用 `--resolution-revision` 指定本阶段新发布的版本，至少提供一条当前阶段产物中的 `--evidence-id`。复验和关闭时会再次检查版本与证据。重发产物后，旧问题仍会阻止推进，需重新提交修复和复验。
+- 负责人不能自行复验、关闭、驳回或延期。改派或再次提交修复后，之前的复验失效。
+- 驳回或延期时，用 `--reason` 说明原因，用 `--evidence-id` 引用问题所指版本的有效证据。延期还要有已指派的负责人，并用 `--risk` 和 `--review-when` 说明风险及下次复核时机。
+
 ## 11. 追踪矩阵
 
 `traceability.json` 的每项至少可以关联：

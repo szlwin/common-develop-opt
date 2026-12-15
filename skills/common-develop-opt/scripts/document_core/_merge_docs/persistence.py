@@ -99,6 +99,9 @@ def persist_apply(
     payloads.update(artifact_relations.build_payloads(doc_root, pending=payloads))
     payloads.update(document_portal.build_payloads(doc_root, versions=[args.version], pending=payloads))
 
+    # Portals need the pending manifest, but it must be committed last.
+    marker = doc_root / "archive_manifest.yaml"
+    payloads[marker] = payloads.pop(marker)
     transactional_write(payloads)
     for target, note in markdown_notes:
         print(f"MARKDOWN {target} ({note})")

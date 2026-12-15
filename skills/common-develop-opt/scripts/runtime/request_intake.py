@@ -528,7 +528,7 @@ def command_validate(args: argparse.Namespace) -> int:
 def _reclassify_task_locked(
     task_dir: Path, *, agent: str, classification: str, reason: str,
     related_requirement: str = "", related_feature: str = "", evidence_refs: list[str] | None = None,
-    confirmation_ref: str = "",
+    confirmation_ref: str = "", impact_assessment: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     """Atomically upgrade SIMPLE_OPTIMIZATION to a full requirement workflow."""
     from runtime import long_task
@@ -588,7 +588,7 @@ def _reclassify_task_locked(
         "skippedPhases": [],
         "relatedRequirement": str(related_requirement or old.get("relatedRequirement") or ""),
         "relatedFeature": str(related_feature or old.get("relatedFeature") or ""),
-        "impactAssessment": default_impact("UNKNOWN"),
+        "impactAssessment": {**default_impact(), **(impact_assessment or {})},
         "reason": reason,
         "evidenceRefs": list(dict.fromkeys([*(old.get("evidenceRefs") or []), *(evidence_refs or [])])),
         "decisionAgent": agent,
@@ -599,6 +599,13 @@ def _reclassify_task_locked(
         "reclassifiedAt": timestamp,
         "historyRefs": list(dict.fromkeys([*(old.get("historyRefs") or []), history_ref])),
     })
+    # The previous scope and any override belong only to the archived intake.
+    from runtime import doc_layout, governance_profile
+    doc_root, _ = doc_layout.doc_root_from_task_dir(task_dir)
+    recommendation = governance_profile._recommend_internal(
+        doc_root, classification=resolved, impact_assessment=new["impactAssessment"])
+    recommendation.pop("projectRoot", None)
+    new["governanceRecommendation"] = recommendation
     require_valid(new)
 
     tracked = [
@@ -670,7 +677,7 @@ def _reclassify_task_locked(
 def reclassify_task(
     task_dir: Path, *, agent: str, classification: str, reason: str,
     related_requirement: str = "", related_feature: str = "", evidence_refs: list[str] | None = None,
-    confirmation_ref: str = "",
+    confirmation_ref: str = "", impact_assessment: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     """Upgrade one Intake while holding the shared task lifecycle writer lock."""
     from runtime._long_task.amendment_validation import task_writer_lock
@@ -678,7 +685,7 @@ def reclassify_task(
         return _reclassify_task_locked(
             Path(task_dir), agent=agent, classification=classification, reason=reason,
             related_requirement=related_requirement, related_feature=related_feature,
-            evidence_refs=evidence_refs, confirmation_ref=confirmation_ref,
+            evidence_refs=evidence_refs, confirmation_ref=confirmation_ref, impact_assessment=impact_assessment,
         )
 
 
@@ -689,9 +696,22 @@ def command_reclassify(args: argparse.Namespace) -> int:
         reason=args.reason, related_requirement=args.related_requirement,
         related_feature=args.related_feature, evidence_refs=list(args.evidence_ref or []),
         confirmation_ref=str(getattr(args, "confirmation_ref", "") or ""),
+        impact_assessment=impact_arguments(args),
     )
     print(json.dumps(document, ensure_ascii=False, indent=2, sort_keys=True))
     return 0
+
+
+def _add_impact_flags(parser: argparse.ArgumentParser) -> None:
+    for flag, dest in (
+        ("business-logic", "business_logic"), ("data-model", "data_model"),
+        ("api-contract", "api_contract"), ("permission", "permission"),
+        ("workflow", "workflow"), ("persistence", "persistence"),
+        ("external-side-effect", "external_side_effect"), ("migration", "migration"),
+        ("dependency", "dependency"),
+    ):
+        parser.add_argument(f"--{flag}-impact", dest=f"{dest}_impact", choices=["NONE", "CHANGED", "UNKNOWN"], default="UNKNOWN")
+
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
@@ -706,14 +726,7 @@ def build_parser() -> argparse.ArgumentParser:
     classify_parser.add_argument("--related-feature", default="")
     classify_parser.add_argument("--reason", default="")
     classify_parser.add_argument("--evidence-ref", action="append", default=[])
-    for flag, dest in (
-        ("business-logic", "business_logic"), ("data-model", "data_model"),
-        ("api-contract", "api_contract"), ("permission", "permission"),
-        ("workflow", "workflow"), ("persistence", "persistence"),
-        ("external-side-effect", "external_side_effect"), ("migration", "migration"),
-        ("dependency", "dependency"),
-    ):
-        classify_parser.add_argument(f"--{flag}-impact", dest=f"{dest}_impact", choices=["NONE", "CHANGED", "UNKNOWN"], default="UNKNOWN")
+    _add_impact_flags(classify_parser)
     classify_parser.add_argument("--output", default="")
     classify_parser.add_argument("--pretty", action="store_true")
     classify_parser.add_argument("--json", action="store_true", help="emit machine-readable result or error")
@@ -731,6 +744,7 @@ def build_parser() -> argparse.ArgumentParser:
     reclassify_parser.add_argument("--classification", required=True, choices=["new-requirement", "requirement-change"])
     reclassify_parser.add_argument("--related-requirement", default="")
     reclassify_parser.add_argument("--related-feature", default="")
+    _add_impact_flags(reclassify_parser)
     reclassify_parser.add_argument("--reason", required=True)
     reclassify_parser.add_argument("--evidence-ref", action="append", default=[])
     reclassify_parser.add_argument("--confirmation-ref", default="", help="existing wk confirm --reopen-from requestFingerprint; required only for cross-phase reclassification")

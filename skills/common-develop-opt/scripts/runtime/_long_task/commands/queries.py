@@ -29,7 +29,7 @@ from runtime._long_task.record_io import *
 from runtime._long_task.review_validation import *
 
 from runtime._long_task.architecture_gate import expected_required_reviewers
-from runtime._long_task.evidence_gate import authorize_task_command
+from runtime._long_task.evidence_gate import authorize_task_command, command_result_payload
 from runtime._long_task.state_access import append_task_events_payloads, load_task_history, read_static_task_plan, read_task_state_cache, runtime_issues, runtime_state, task_state_path
 from runtime._long_task.validation.task import validate_task
 def build_task_context(task_dir: Path, task_id: str = '') -> dict[str, Any]:
@@ -331,6 +331,32 @@ def find_attempt(attempts: list[dict[str, Any]], attempt_id: str) -> dict[str, A
     return matches[0]
 
 
+def _require_issue_evidence(task_dir, state, issue, revision, ids, *, repair):
+    phase = issue.get('phase')
+    artifact = state.get('artifact_revisions', {}).get(phase, {})
+    if (not revision or revision != artifact.get('revision')
+            or artifact.get('status') not in {'IN_PROGRESS', 'PASSED'}):
+        raise ValueError(f'issue requires the current published revision of {phase}')
+    if repair and revision == issue.get('artifact_revision'):
+        raise ValueError('repair requires a new revision')
+    if not ids:
+        raise ValueError('P0/P1 decision requires --evidence-id')
+    for key in ids:
+        entry = evidence.require_evidence(task_dir, key, expected_revision=revision, expected_phase=phase)
+        if entry.get('command_result_ref'):
+            result = command_result_payload(task_dir, entry['command_result_ref'])
+            if result.get('exit_code') != 0:
+                raise ValueError(f'failed command cannot resolve an issue: {key}')
+    if repair and not any(
+        outcome.get('is_current') and outcome.get('phase') == phase
+        and outcome.get('iteration_id') == artifact.get('iteration_id')
+        and outcome.get('output_revision') == revision
+        and set(ids).intersection(outcome.get('evidence_ids') or [])
+        for outcome in load_task_history(task_dir)['outcomes']
+    ):
+        raise ValueError('repair requires evidence from the current StageOutcome')
+
+
 def command_issue_event(args: argparse.Namespace) -> int:
     """Append one validated issue lifecycle transition to the V3 event ledger."""
     task_dir = Path(args.task_dir)
@@ -353,12 +379,20 @@ def command_issue_event(args: argparse.Namespace) -> int:
     evidence_ids = list(dict.fromkeys(str(value) for value in (args.evidence_id or []) if str(value)))
     reason = str(args.reason or '').strip()
 
+    critical = issue.get('severity') in {'P0', 'P1'}
+    if critical and action in {'REJECTED', 'DEFERRED'}:
+        if not owner or agent == owner:
+            raise agent_context.AgentAuthorizationError('P0/P1 decision requires an independent agent')
+        _require_issue_evidence(task_dir, state, issue, issue.get('artifact_revision'), evidence_ids, repair=False)
+
     if event_type == 'ISSUE_ASSIGNED':
         if agent != pm:
             raise agent_context.AgentAuthorizationError('only ProjectManagerAgent may assign an issue owner')
         new_owner = str(args.owner_agent or owner).strip()
         if not new_owner or new_owner not in KNOWN_AGENTS:
             raise ValueError('ISSUE_ASSIGNED requires a known --owner-agent')
+        issue['verified_by_agent'] = ''
+        issue['verified_at'] = ''
         issue['owner_agent'] = new_owner
         issue['status'] = 'ASSIGNED'
     elif event_type == 'ISSUE_REMEDIATED':
@@ -367,6 +401,9 @@ def command_issue_event(args: argparse.Namespace) -> int:
         revision = str(args.resolution_revision or '').strip()
         if not revision:
             raise ValueError('ISSUE_REMEDIATED requires --resolution-revision')
+        # A verifier signed off on the previous repair only.
+        issue['verified_by_agent'] = ''
+        issue['verified_at'] = ''
         issue['status'] = 'FIXED_PENDING_VERIFY'
         issue['resolution_revision'] = revision
         issue['resolution_evidence'] = evidence_ids
@@ -387,8 +424,10 @@ def command_issue_event(args: argparse.Namespace) -> int:
             issue['decision'] = reason
     elif event_type == 'ISSUE_CLOSED':
         verifier = str(issue.get('verified_by_agent') or '')
-        if not verifier:
-            raise ValueError('ISSUE_CLOSED requires prior independent verification')
+        if agent == owner:
+            raise agent_context.AgentAuthorizationError('issue owner cannot self-close remediation')
+        if issue.get('status') != 'FIXED_PENDING_VERIFY' or not verifier or verifier == owner:
+            raise ValueError('ISSUE_CLOSED requires prior independent verification of the current repair')
         if agent not in {verifier, pm}:
             raise agent_context.AgentAuthorizationError('only verifier or ProjectManagerAgent may close a verified issue')
         issue['status'] = 'CLOSED'
@@ -399,6 +438,13 @@ def command_issue_event(args: argparse.Namespace) -> int:
             raise agent_context.AgentAuthorizationError('only ProjectManagerAgent may defer an issue')
         if not reason:
             raise ValueError('ISSUE_DEFERRED requires --reason')
+        if critical:
+            risk = str(getattr(args, 'risk', '') or '').strip()
+            when = str(getattr(args, 'review_when', '') or '').strip()
+            if not risk or not when:
+                raise ValueError('P0/P1 deferral requires --risk and --review-when')
+            reason = f'{reason} | risk: {risk} | review: {when}'
+            issue['resolution_evidence'] = evidence_ids
         issue['status'] = 'DEFERRED'
         issue['defer_reason'] = reason
     elif event_type == 'ISSUE_REOPENED':
@@ -419,6 +465,10 @@ def command_issue_event(args: argparse.Namespace) -> int:
         issue['decision'] = reason
         if evidence_ids:
             issue['resolution_evidence'] = evidence_ids
+
+    if critical and action in {'REMEDIATED', 'VERIFIED', 'CLOSED'}:
+        _require_issue_evidence(task_dir, state, issue, issue.get('resolution_revision'),
+                                issue.get('resolution_evidence'), repair=True)
 
     state_document, current = read_task_state_cache(task_dir, authoritative=True)
     payloads, projected, reduced = append_task_events_payloads(

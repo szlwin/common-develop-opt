@@ -13,6 +13,8 @@
 <!-- common-develop-invariant: LIGHTWEIGHT_TEST_ACTIONS_FORBIDDEN -->
 `wk -ws` 开启轻量对话开发。它采用用户确认驱动的结对编程方式，允许需求、设计和开发在会话中交错收敛；会话是需求和设计的输入，但不能替代最终文档事实。轻量模式默认且强制跳过 `test_design`、TDD、`code_review` 和 `testing`，并抑制所有标准 Reviewer、测试代码/测试用例编写和测试执行；轻量模式保持开启期间不能执行测试、TDD 或 Review。若确需恢复这些动作，必须先执行 `wk -wc`，再通过 `reopen-phase` 从所需阶段重新打开并记录决定。
 
+轻量模式发布阶段产物时，只有工作策略明确无需审查、没有分配审查人且没有既有审查结论，项目经理才可以在核对版本、追踪关系与证据后结束该阶段。审查状态保留 `PENDING`，不会生成通过结论。标准模式已登记人工审查的版本，即使在发布产物前切换模式，也不能免审。关闭轻量模式后，原来待审的版本和后续新阶段恢复审查人。已豁免的阶段保留原记录。
+
 标准模式也支持用户在当前会话显式要求跳过 `code_review` 或 `testing`。ProjectManagerAgent 必须先执行 `wk confirm --skip-phase <phase> --reason <reason> --apply`，再把返回的 `requestFingerprint` 传给 `long_task.py skip-phase --phase <phase> --reason <same-reason> --confirmation-ref <fingerprint>`；确认与消费必须绑定同一 task、phase、iteration、原 revision 和 reason，伪造、篡改、过期或重放引用均 fail-closed。跳过命令只把对应 Artifact 标记为 `NOT_APPLICABLE`、StageOutcome 标记为 `SKIPPED` 并记录未验证风险，不生成 Review 或测试通过证据；豁免保留在 `work_policy.phase_overrides`，普通门禁据此放行。之后如需恢复，必须从该阶段或其上游执行 `reopen-phase`，它会清除所选阶段及下游的标准豁免并重新建立 iteration。标准模式不得通过任意自然语言、模式标记或伪造 `NOT_APPLICABLE` 绕过 Review/测试。
 
 轻量模式下，设计或 Review 问题仍必须遵循详细会话回答协议：先拆分概念和边界，再展示有效/无效组合、失败时序、owner/generation 不变量和验证场景，最后等待用户确认。会话中的解释是候选结论；`wk -wd` 归档时只把用户已确认、能回查当前文档/代码/Evidence 的内容写入 canonical 需求、设计和决策事实。

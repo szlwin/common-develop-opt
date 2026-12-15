@@ -6,7 +6,10 @@ import contextlib
 import hashlib
 import io
 import json
+import os
+import subprocess
 import sys
+from unittest.mock import patch
 import unittest
 from pathlib import Path
 
@@ -204,6 +207,102 @@ class DocumentArchiveMatrixTests(ArchiveFixture):
         self.assertNotEqual(0, result[0], result)
         self.assertIn('EVID-NOT-REGISTERED', result[2] + result[3])
         self.assertEqual(before, self.snapshot())
+
+    def test_archive_rejects_a_registered_old_revision_without_writes(self):
+        plan = self.prepare()
+        gate = next(g for g in plan["archiveGate"]["gates"].values() if g["status"] == "PASSED")
+        old = self.task_dir / "evidence" / "before-change.md"
+        old.write_text("Review predates the changed requirements", encoding="utf-8")
+        original = merge_docs.long_task.evidence.require_evidence(self.task_dir, gate["evidenceIds"][0])
+        previous = merge_docs.long_task.evidence.register_evidence(
+            self.task_dir, agent=original["generated_by_agent"], evidence_type="runtime_ref",
+            ref=old.relative_to(self.task_dir).as_posix(), revision="OLD-R01",
+            phase=original["phase"], scope_refs=["before-change"])
+        gate["evidenceIds"] = [previous["evidence_id"]]
+        simple_yaml.dump(plan, self.plan_path)
+        before = self.snapshot()
+        code, _, out, err = self.archive("--apply")
+        self.assertNotEqual(0, code)
+        self.assertIn(previous["evidence_id"], out + err)
+        self.assertIn("OLD-R01", out + err)
+        self.assertIn(gate["revision"], out + err)
+        self.assertEqual(before, self.snapshot())
+
+    def test_archive_serializes_overlapping_processes_before_reading_the_plan(self):
+        self.prepare()
+        original = merge_docs.transactional_write
+        observations = []
+
+        def contend(payloads):
+            # Hold the first writer at its commit boundary while a second CLI
+            # process tries the exact same archive, independent of scheduler timing.
+            competitor = subprocess.run(
+                [sys.executable, str(Path(wk.__file__)), "document-archive",
+                 "--doc-root", str(self.root), "--version", self.scenario.version,
+                 "--module", self.scenario.module, "--apply", "--json"],
+                capture_output=True, encoding="utf-8", timeout=60,
+                env=dict(os.environ, PYTHONUTF8="1"))
+            observations.append((competitor.returncode, competitor.stdout + competitor.stderr))
+            return original(payloads)
+
+        with patch.object(merge_docs, "transactional_write", side_effect=contend):
+            self.assert_archive()
+        self.assertEqual(1, len(observations))
+        code, output = observations[0]
+        self.assertNotEqual(0, code, output)
+        self.assertIn("archive writer", output)
+        before = self.snapshot()
+        self.assertEqual(0, self.archive("--apply")[0])
+        self.assertEqual(before, self.snapshot())
+
+    def test_archive_interrupted_during_replacement_rolls_back_and_retries(self):
+        self.prepare()
+        before = self.snapshot()
+        replace = os.replace
+        replaced = []
+
+        def interrupt(source, target):
+            if len(replaced) == 1:
+                replaced.append("interrupted")
+                raise OSError("interrupted while replacing archive files")
+            replaced.append(target)
+            return replace(source, target)
+
+        with patch.object(merge_docs.os, "replace", side_effect=interrupt):
+            code, _, out, err = self.archive("--apply")
+        self.assertNotEqual(0, code)
+        self.assertIn("interrupted while replacing archive files", out + err)
+        self.assertEqual(before, self.snapshot())
+        self.assert_archive()
+        after = self.snapshot()
+        self.assertEqual(0, self.archive("--apply")[0])
+        self.assertEqual(after, self.snapshot())
+
+    def test_interrupt_after_replace_never_leaves_a_false_commit(self):
+        self.prepare()
+        before = self.snapshot()
+        replace = os.replace
+        for checkpoint in ("first", "archive_manifest.yaml"):
+            replaced = []
+
+            def interrupt(source, target):
+                replace(source, target)
+                replaced.append(Path(target).name)
+                if (len(replaced) == 1 and checkpoint == "first") or (
+                        replaced[-1] == checkpoint and replaced.count(checkpoint) == 1):
+                    raise KeyboardInterrupt
+
+            with self.subTest(checkpoint=checkpoint):
+                with patch.object(merge_docs.os, "replace", side_effect=interrupt), self.assertRaises(KeyboardInterrupt):
+                    self.archive("--apply")
+                self.assertEqual(before, self.snapshot())
+        self.assert_archive()
+        self.assertTrue(merge_docs.document_portal.validate_existing(self.root)["valid"])
+        self.assertEqual(0, self.archive("--apply")[0])
+        (self.root / "docs" / "README.md").unlink()
+        broken = self.snapshot()
+        self.assertNotEqual(0, self.archive("--apply")[0])
+        self.assertEqual(broken, self.snapshot())
 
     def test_archive_rejects_wrong_agent_without_writes(self):
         self.prepare()

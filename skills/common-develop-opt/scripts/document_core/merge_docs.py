@@ -20,6 +20,8 @@ if str(_COMPAT_ROOT) not in sys.path:
     sys.path.insert(0, str(_COMPAT_ROOT))
 from typing import Any
 from dataclasses import dataclass
+from contextlib import contextmanager
+from document_core.file_lock import nonblocking_file_lock
 
 from document_core import simple_yaml
 from document_core.common_utils import atomic_write_text, now, sha256_file as _sha256_file
@@ -391,16 +393,16 @@ def transactional_write(payloads: dict[Path, bytes]) -> None:
             path.parent.mkdir(parents=True, exist_ok=True)
             backups[path] = path.read_bytes() if path.exists() else None
             temporary = path.with_name(path.name + ".tmp")
-            temporary.write_bytes(content)
             temporary_paths[path] = temporary
+            temporary.write_bytes(content)
         for path, temporary in temporary_paths.items():
-            os.replace(temporary, path)
+            # A signal can arrive after the rename but before Python resumes.
             replaced.append(path)
-    except OSError:
-        for temporary in temporary_paths.values():
-            if temporary.exists():
-                temporary.unlink()
+            os.replace(temporary, path)
+    except BaseException:
         for path in reversed(replaced):
+            if temporary_paths[path].exists():
+                continue  # rename failed before changing this target
             previous = backups[path]
             if previous is None:
                 path.unlink(missing_ok=True)
@@ -409,6 +411,9 @@ def transactional_write(payloads: dict[Path, bytes]) -> None:
                 rollback.write_bytes(previous)
                 os.replace(rollback, path)
         raise
+    finally:
+        for temporary in temporary_paths.values():
+            temporary.unlink(missing_ok=True)
 
 
 def merge_digest(
@@ -896,15 +901,30 @@ def command_validate(args: argparse.Namespace) -> int:
     return 0
 
 
+@contextmanager
+def _archive_writer(doc_root: str):
+    """The manifest and portals are shared across all modules and versions."""
+    root = Path(doc_root).resolve()
+    if not root.is_dir():
+        raise MergeError(f"document root does not exist: {root}")
+    with (root / ".archive.lock").open("a+b") as handle:
+        try:
+            with nonblocking_file_lock(handle):
+                yield
+        except BlockingIOError as exc:
+            raise MergeError("another archive writer is active. 请等待本次归档结束后重试。") from exc
+
+
 def command_preview(args: argparse.Namespace) -> int:
     agent = agent_context.authorize_command(args, "merge_docs", "preview")
-    pending = gather_pending(args)
-    if not pending.records and not pending.artifact_merges:
-        print("增量已合并，无需重复执行")
+    with _archive_writer(args.doc_root):
+        pending = gather_pending(args)
+        if not pending.records and not pending.artifact_merges:
+            print("增量已合并，无需重复执行")
+            return 0
+        write_preview(args, pending.state, pending.records, pending.summaries, pending.skipped, pending.artifact_merges, pending.flow_simulations)
+        print("Preview written. Complete generated/merge_plan.yaml archiveGate before archive.")
         return 0
-    write_preview(args, pending.state, pending.records, pending.summaries, pending.skipped, pending.artifact_merges, pending.flow_simulations)
-    print("Preview written. Complete generated/merge_plan.yaml archiveGate before archive.")
-    return 0
 
 
 def persist_apply(
@@ -933,12 +953,13 @@ def persist_apply(
 
 
 def command_apply(args: argparse.Namespace) -> int:
-    pending = gather_pending(args)
-    if not pending.records and not pending.artifact_merges:
-        print("增量已合并，无需重复执行")
-        return 0
-    write_preview(args, pending.state, pending.records, pending.summaries, pending.skipped, pending.artifact_merges, pending.flow_simulations)
-    return persist_apply(args, pending.state, pending.records, pending.summaries, pending.artifact_merges, pending.flow_simulations)
+    with _archive_writer(args.doc_root):
+        pending = gather_pending(args)
+        if not pending.records and not pending.artifact_merges:
+            print("增量已合并，无需重复执行")
+            return 0
+        write_preview(args, pending.state, pending.records, pending.summaries, pending.skipped, pending.artifact_merges, pending.flow_simulations)
+        return persist_apply(args, pending.state, pending.records, pending.summaries, pending.artifact_merges, pending.flow_simulations)
 
 
 def command_apply_cli(args: argparse.Namespace) -> int:
@@ -996,43 +1017,50 @@ def validate_merge_plan(
 
 def command_archive(args: argparse.Namespace) -> int:
     agent = agent_context.authorize_command(args, "merge_docs", "archive")
-    pending = gather_pending(args)
-    if not pending.records and not pending.artifact_merges:
-        if getattr(args, "audit_bundle", False):
-            from document_core._merge_docs.archive_output import export_existing_audit
-            payloads = export_existing_audit(Path(args.doc_root), args, load_manifest(Path(args.doc_root)))
-            transactional_write(payloads)
-        print("增量已合并，无需重复执行")
-        return 0
-    root = generated_root(Path(args.doc_root), args.version, args.module)
-    expected_artifact_merges = expected_public_artifact_merges(root, pending.artifact_merges)
-    expected_business_flow_merges = business_flow.simulation_plan_records(
-        Path(args.doc_root), args.version, pending.flow_simulations
-    )
-    plan = validate_merge_plan(
-        args, pending.state, pending.records, expected_artifact_merges, expected_business_flow_merges
-    )
-    for record in pending.records:
-        record["mergeDigest"] = plan["resultDigest"]
-        record["mergePlan"] = {
-            "file": str(merge_plan_path(args)),
-            "gates": plan["archiveGate"]["gates"],
-            "authorizedBy": plan["archiveGate"]["authorizedBy"],
-            "authorizedAt": plan["archiveGate"]["authorizedAt"],
-            "decisionRef": plan["archiveGate"].get("decisionRef", ""),
-            "userConfirmed": plan["archiveGate"].get("userConfirmed", False),
-            "baseRevisions": plan["baseRevisions"],
-            "resultRevisions": plan["resultRevisions"],
-            "structuredArtifacts": plan["structuredArtifacts"],
-            "artifactMerges": plan["artifactMerges"],
-            "conflictDecisions": plan["conflictDecisions"],
-            "affectedTraceIds": plan["affectedTraceIds"],
-            "workMode": plan["workMode"],
-        }
-    return persist_apply(
-        args, pending.state, pending.records, pending.summaries, pending.artifact_merges,
-        pending.flow_simulations, archive_plan=plan
-    )
+    with _archive_writer(args.doc_root):
+        pending = gather_pending(args)
+        if not pending.records and not pending.artifact_merges:
+            manifest = load_manifest(Path(args.doc_root))
+            if any(item.get("version") == args.version and item.get("module") == args.module
+                   for item in manifest.get("archives", [])):
+                portal = document_portal.validate_existing(Path(args.doc_root), versions=[args.version])
+                if not portal["valid"]:
+                    raise MergeError("; ".join(portal["errors"]))
+            if getattr(args, "audit_bundle", False):
+                from document_core._merge_docs.archive_output import export_existing_audit
+                payloads = export_existing_audit(Path(args.doc_root), args, manifest)
+                transactional_write(payloads)
+            print("增量已合并，无需重复执行")
+            return 0
+        root = generated_root(Path(args.doc_root), args.version, args.module)
+        expected_artifact_merges = expected_public_artifact_merges(root, pending.artifact_merges)
+        expected_business_flow_merges = business_flow.simulation_plan_records(
+            Path(args.doc_root), args.version, pending.flow_simulations
+        )
+        plan = validate_merge_plan(
+            args, pending.state, pending.records, expected_artifact_merges, expected_business_flow_merges
+        )
+        for record in pending.records:
+            record["mergeDigest"] = plan["resultDigest"]
+            record["mergePlan"] = {
+                "file": str(merge_plan_path(args)),
+                "gates": plan["archiveGate"]["gates"],
+                "authorizedBy": plan["archiveGate"]["authorizedBy"],
+                "authorizedAt": plan["archiveGate"]["authorizedAt"],
+                "decisionRef": plan["archiveGate"].get("decisionRef", ""),
+                "userConfirmed": plan["archiveGate"].get("userConfirmed", False),
+                "baseRevisions": plan["baseRevisions"],
+                "resultRevisions": plan["resultRevisions"],
+                "structuredArtifacts": plan["structuredArtifacts"],
+                "artifactMerges": plan["artifactMerges"],
+                "conflictDecisions": plan["conflictDecisions"],
+                "affectedTraceIds": plan["affectedTraceIds"],
+                "workMode": plan["workMode"],
+            }
+        return persist_apply(
+            args, pending.state, pending.records, pending.summaries, pending.artifact_merges,
+            pending.flow_simulations, archive_plan=plan
+        )
 
 def command_status(args: argparse.Namespace) -> int:
     agent = agent_context.authorize_command(args, "merge_docs", "status")

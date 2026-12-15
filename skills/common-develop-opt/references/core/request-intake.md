@@ -39,6 +39,8 @@ FEATURE_ID 沿用原 ID。描述必须明确分类为 `NEW_REQUIREMENT`、`REQUI
 
 ## 3. Request 重新分类 {#request-intake-reclassification}
 
+重新分类时，使用与首次分类相同的九项影响参数。例如发现接口返回值要改，在 `request_intake.py reclassify` 中传入 `--api-contract-impact CHANGED`。未重新核实的项目按 `UNKNOWN` 处理。旧的范围建议留在历史记录中，新建议按本次影响重算。
+
 当实现发现当前 Intake 未表示的行为、数据、API、权限、工作流、持久化、副作用、迁移或依赖变更时，必须重新分类。保留之前的 Intake revision 和开发历史，重新打开需求确认，使受影响的下游结果失效，并且不消耗失败 attempt。跨阶段重分类前必须先用 `wk confirm --reopen-from requirement_confirmation` 记录用户确认；此时 `request_intake.py reclassify --confirmation-ref` 必须消费该既有引用，不得自行生成或伪装 `wk.confirm` 授权事件。同阶段重分类不需要该参数，若提供则拒绝，避免把未校验字符串误认为有效确认。确认写入与整个重分类事务均使用统一 task writer lock。事务失败时必须同时恢复 Intake、状态、事件账本和本次历史 payload；只有 `request_intake_history/` 由本事务创建且回滚后为空时才删除该目录，既有目录及其中的其他历史记录必须保留。
 
 ## 4. 面向非专家的沟通协议
