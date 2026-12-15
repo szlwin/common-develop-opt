@@ -11,6 +11,30 @@ from schema_protocol import ProtocolError, validate
 SUFFIXES = ('.artifact.json', '.artifact.yaml', '.artifact.yml')
 
 
+def _impact_evidence(changed, impact, edges, identities, locations):
+    """Annotate the verified closure. Context links stop at the first hop."""
+    paths = {changed: [changed]}
+    paths.update({item['artifactId']: item['path'] for item in impact})
+
+    def evidence(key, path):
+        record = identities[key]
+        return {'artifactId': key, 'path': path, 'declaration': locations[key],
+                'sourceLocator': record['sourceLocator'], 'revision': record['revision'],
+                'contentDigest': record['contentDigest']}
+
+    affected = [evidence(item['artifactId'], item['path']) for item in impact]
+    pending = {}
+    for edge in edges:
+        upstream, target = edge['from'], edge['to']
+        if edge['kind'] != 'contextual' or upstream not in paths or target in paths:
+            continue
+        path = paths[upstream] + [target]
+        if target not in pending or len(path) < len(pending[target]['path']):
+            pending[target] = evidence(target, path)
+    return {'changed': changed, 'affected': affected,
+            'needsConfirmation': [pending[key] for key in sorted(pending)]}
+
+
 def discover(root, profile, changed=None, expected_graph=None, session=None):
     root = Path(root).resolve()
     session = session or ReadSession()
@@ -118,7 +142,10 @@ def discover(root, profile, changed=None, expected_graph=None, session=None):
         return result('UNKNOWN', code='DISCOVERY_INCOMPLETE', diagnostic=str(exc), diagnostics=diagnostics,
                       coverage='INCOMPLETE', measurements=session.metrics(), authority='DERIVED_NO_GATE')
     status = 'FAILED' if any(x['status']=='FAILED' for x in diagnostics) else ('UNKNOWN' if diagnostics else checked['status'])
-    return result(status, graph=graph, identities=[identities[x] for x in sorted(identities)],
+    extra = {}
+    if changed and status == 'PASSED' and checked['drift']['status'] == 'CURRENT':
+        extra['impactEvidence'] = _impact_evidence(changed, checked['impact'], graph['edges'], identities, locations)
+    return result(status, **extra, graph=graph, identities=[identities[x] for x in sorted(identities)],
                   diagnostics=diagnostics, analysis=checked, measurements=session.metrics(),
                   declarationCount=len(paths), coverage='INCOMPLETE' if diagnostics else 'SCOPED_DECLARATIONS',
                   authority='DERIVED_NO_GATE',

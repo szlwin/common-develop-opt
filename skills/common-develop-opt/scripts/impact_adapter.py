@@ -14,7 +14,7 @@ def build_adapter(observation, changed, base_revision, revision):
     ready = (observation.get('status') == 'PASSED' and observation.get('coverage') == 'SCOPED_DECLARATIONS'
              and observation.get('analysis', {}).get('drift', {}).get('status') == 'CURRENT')
     nodes = {x['artifactId'] for x in observation.get('graph', {}).get('nodes', [])}
-    if changed not in nodes:
+    if changed not in nodes or observation.get('impactEvidence', {}).get('changed') != changed:
         ready = False
     impacted = sorted({changed} | {x['artifactId'] for x in observation.get('analysis', {}).get('impact', [])}) if ready else []
     adapter = {'schemaVersion':1, 'baseRevision':base_revision, 'revision':revision,
