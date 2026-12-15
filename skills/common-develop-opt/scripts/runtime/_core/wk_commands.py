@@ -1249,7 +1249,22 @@ def command_delivery(args: argparse.Namespace) -> int:
     return emit_result(payload, args, exit_code=2 if payload.get("status") == "BLOCKED" else 0)
 
 def command_env(args: argparse.Namespace) -> int:
-    agent = agent_context.authorize_command(args, "wk", "env")
+    agent_context.authorize_command(args, "wk", "env")
+    if getattr(args, "discover", False):
+        if args.impact_adapter_result:
+            raise WKError("--impact-adapter-result 需单独使用 --check")
+        payload = project_environment.discover_commands(Path(args.project_root), version=args.version)
+        rc = 2 if payload["status"] in {"BLOCKED", "UNKNOWN"} else 0
+        if args.json:
+            return emit_result(payload, args, exit_code=rc)
+        print(f"{payload['status']} · 只读建议，未执行命令。请项目维护者确认后使用。")
+        for row in payload["suggestions"]:
+            print(f"{row['cwd']}  {row['command']}  ({row['source']} · {row['selector']})")
+        for item in payload["databases"]:
+            print(f"{item['source']}  可能使用 {item['dialect']}")
+        for issue in payload["unknowns"] + payload["conflicts"]:
+            print(issue["reason"], json.dumps({k: v for k, v in issue.items() if k != "reason"}, ensure_ascii=False))
+        return rc
     if bool(getattr(args, "check", False)):
         payload = project_environment.environment_health(Path(args.project_root), version=str(args.version or ""))
         if args.impact_adapter_result:

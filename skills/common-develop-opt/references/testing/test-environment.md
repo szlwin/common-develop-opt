@@ -30,10 +30,19 @@ capabilities:
     reason: environment not configured
 ```
 
-Capability 名称由项目定义，common-develop 不内建 Maven、JUnit、pytest、npm、MySQL 等技术名。相同 capability 在两个环境文档中若声明冲突，`project_environment.py status` / `wk env` 必须 fail-closed。没有结构化块时只报告“存在人类环境文档但未声明机器 capability”，不得猜命令。
+Capability 名称由项目定义，能力投影不预设任何工具。相同 capability 在两个环境文档中若声明冲突，`project_environment.py status` / `wk env` 必须 fail-closed。没有结构化块时，不得把文件线索当成已声明的能力。
 
 ## 5. 环境与 Adapter 健康检查
 
 `wk env --check` 只做通用结构检查：capability 声明冲突、`available` 类型、已声明 `command / adapterCommand` 是否为非空字符串；不解析具体语言、构建、测试或数据库工具。可通过 `--impact-adapter-result {FILE}` 同时验证 Impact Adapter 的标准 JSON Schema 与 confidence 字段。
 
 健康检查不执行 Adapter，也不把环境文档变成新的生命周期事实源。项目需要更深的模块/依赖/测试发现时，应由项目本地 Adapter 执行，再把结果转换为 `assets/runtime/incremental-validity-contract.json` 定义的通用字段。
+
+## 6. 只读核对构建与测试命令
+
+在项目根目录运行 `python3 "$WK_SCRIPT" env --project-root . --discover --json`。这个选项单独读取项目文件，和 `--check` 互斥。它不启动构建工具，不运行项目脚本，不连接数据库。默认的 `wk env`、健康检查和交付门禁仍只使用项目声明。
+
+- 先按 `suggestions[].cwd` 找执行目录，再核对 `source` 和 `selector`。路径相对项目根目录。多模块的 `moduleSource` 指向父 POM 或 Gradle settings。前端的 `managerSource` 指向包管理器声明或锁文件，缺失时需先确认 npm 是否适用。
+- Maven 生命周期、Gradle 任务、pytest 和 Go 命令按约定推断。前端只取已声明的 build、test 和带冒号的子脚本。SQL 方言只当线索，不能据此选择测试库。
+- 结构化能力名为 `build` 或 `test` 时可按同名用途核对命令。明确写了 `cwd` 就只对照该目录，省略时按根目录声明与各模块比较。自定义名称需人工比对。声明不一致时查看 `conflicts`，由项目维护者处理。
+- `PASSED` 仅说明本次扫描得到了建议。`PARTIAL` 有建议也有待核实项，`UNKNOWN` 没有可用建议；两者都要看 `unknowns`。`BLOCKED` 表示存在冲突。后两种退出码为 2。所有建议都须人工确认，不写入能力、任务或自动验证列表。

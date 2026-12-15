@@ -61,10 +61,14 @@ def _load_block(path: Path) -> dict[str, Any] | None:
 
 def project_capabilities(project_root: Path, *, version: str = "") -> dict[str, Any]:
     project_root = Path(project_root).resolve()
+    return _project_capabilities(project_root, version, _candidate_paths(project_root, version))
+
+
+def _project_capabilities(project_root, version, paths):
     sources: list[dict[str, Any]] = []
     merged: dict[str, dict[str, Any]] = {}
     conflicts: list[str] = []
-    for path in _candidate_paths(project_root, version):
+    for path in paths:
         if not path.is_file():
             continue
         capabilities = _load_block(path)
@@ -137,6 +141,59 @@ def environment_health(project_root: Path, *, version: str = "") -> dict[str, An
         "errors": errors,
         "warnings": warnings,
     }
+
+
+def discover_commands(project_root: Path, *, version: str = "") -> dict[str, Any]:
+    """Compare opt-in observations with declarations without merging the two."""
+    from runtime.project_discovery import observe
+
+    root = project_root.resolve(strict=True)
+    if not root.is_dir() or (version and (version in (".", "..") or "/" in version or "\\" in version or ":" in version)):
+        raise ProjectEnvironmentError("项目目录或版本无效")
+    report = observe(root)
+    report["projectRoot"] = str(root)
+    paths = []
+    conflicts = report["conflicts"]
+    for path in _candidate_paths(root, version):
+        source = path.relative_to(root).as_posix()
+        try:
+            if path.resolve() != path or (path.is_file() and path.stat().st_size > 512 * 1024):
+                conflicts.append({"source": source, "reason": "环境声明为链接或超过大小限制"})
+                continue
+        except (OSError, RuntimeError):
+            conflicts.append({"source": source, "reason": "环境声明无法核实"})
+            continue
+        paths.append(path)
+    try:
+        projection = _project_capabilities(root, version, paths)
+    except (OSError, ValueError, RecursionError):
+        conflicts.append({"reason": "环境声明无法解析，请运行 wk env --check"})
+    else:
+        for key in projection["conflicts"]:
+            conflicts.append({"reason": "项目环境声明不一致，请运行 wk env --check",
+                              "capability": key, "sources": [s["path"] for s in projection["sources"] if s["structured"]]})
+        for row in report["suggestions"]:
+            key = row["kind"]
+            definition = projection["capabilities"].get(key)
+            if not definition:
+                continue
+            cwd = str(definition.get("cwd", ".")).replace("\\", "/")
+            cwd = Path(cwd).as_posix()
+            if cwd != row["cwd"] and "cwd" in definition:
+                continue
+            declared = definition.get("command")
+            if definition["available"] is True and (
+                "command" not in definition or (declared == row["command"] and cwd == row["cwd"])
+            ):
+                continue
+            conflicts.append({
+                "source": Path(definition["source"]).relative_to(root).as_posix(),
+                "capability": key, "cwd": cwd, "command": declared, "available": definition["available"],
+                "inferred": row, "reason": "项目声明和建议不同，请维护者确认",
+            })
+    report["status"] = ("BLOCKED" if report["conflicts"] else "UNKNOWN" if not report["suggestions"]
+                        else "PARTIAL" if report["unknowns"] else "PASSED")
+    return report
 
 
 def build_parser() -> argparse.ArgumentParser:
