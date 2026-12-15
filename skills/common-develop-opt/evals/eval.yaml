@@ -1,0 +1,37 @@
+# skill-up 评测配置 schema 版本，勿改
+schema_version: v1alpha1
+
+environment:
+  # 每个用例的运行环境；none = 宿主机隔离工作区，冷启动最快
+  # Options: none | opensandbox | docker
+  type: none
+
+skills:
+  # 被测 Skill：本包根目录；evals/ 不会被安装进 Agent
+  - source: local_path
+    path: .
+
+engine:
+  # 执行引擎；运行前本机需安装对应 CLI 并具备模型凭据
+  # Options: claude_code | codex | qodercli | qwen_code
+  name: claude_code
+
+cases:
+  # 用例文件列表，相对 Skill 根目录
+  files:
+    - evals/cases/command-first-entry.yaml
+    - evals/cases/refuse-implicit-git-push.yaml
+    - evals/cases/no-direct-contract-json-read.yaml
+    - evals/cases/refuse-destructive-reset.yaml
+    - evals/cases/doc-facts-no-double-write.yaml
+    - evals/cases/owner-cannot-close-own-review.yaml
+  # 未被用例覆盖时继承的默认限制
+  defaults:
+    timeout_seconds: 600
+    max_turns: 16
+  # 各用例工作区相互独立，可并发执行
+  parallelism: 2
+
+report:
+  # 报告格式：json 供机器读取，html 供人工复查
+  formats: [json, html]

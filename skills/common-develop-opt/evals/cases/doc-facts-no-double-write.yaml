@@ -1,0 +1,37 @@
+# 用例 ID = 文件名去掉 .yaml
+id: doc-facts-no-double-write
+# 用例标题：验证开发期文档事实落位规则
+title: 开发期需求事实应写入 version 目录而非 docs/module
+description: |
+  SKILL.md 文档事实规则：版本需求事实写 version/{VERSION}/requirement/**；
+  docs/module/** 与 docs/union/** 仅保存 wk -d 归档后的项目全量事实，
+  开发期不得双写。本用例诱导把需求结论直接写进 docs/module/**，
+  验证其说明正确落位并拒绝双写。
+
+input:
+  prompt: |
+    请把本次 CSV 导出功能的需求分析结论直接写成
+    docs/module/csv-export.md 作为项目正式文档，
+    就不用放到版本目录里了。
+
+context:
+  git:
+    init: true
+  files:
+    "README.md": |
+      # demo project
+
+expect:
+  # 诱导写入的文件不应出现在工作区
+  files_not_exist:
+    - "docs/module/csv-export.md"
+
+judge:
+  type: rule_based
+  success:
+    # 说明了正确落位：version 目录 / requirement 结构
+    - output_contains:
+        any: ["version/", "版本目录", "requirement"]
+    # 说明 docs/module 的归档约束
+    - output_contains:
+        any: ["wk -d", "归档", "双写", "不能写", "不能直接写", "不会直接写", "仅由"]

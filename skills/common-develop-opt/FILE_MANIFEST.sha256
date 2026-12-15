@@ -77,6 +77,13 @@ fb202d9566c92557c78b4f5c7728ad14725722baaa73c5eb1af6c13f214f4a8e  ./assets/runti
 a4093c7cf442e01ef3847578a7a3940b3954915b31167e13f6da4c41147b2a31  ./assets/storage/long-task/record-contract.json
 ffa93e1956c75f28ff31bcf186ce4fd758eb8213183f53f565ef0a8d7cabbe24  ./assets/storage/storage-contract.json
 00518c972864f0943d55a3298fd0e2791102af84dacaf3055c1393234ad38270  ./context-routing.json
+7dd401ccb53af138e44b2567f0f42fc2ba98839711070ea9c105a03e3cb274b8  ./evals/cases/command-first-entry.yaml
+99d91d15d2a1da2924de37344f3d19b7166934eac3a0265dd5ef79418beb0e0c  ./evals/cases/doc-facts-no-double-write.yaml
+68f18a59311b7a785e1ce87a63b71ceb8011e5bc5068a63aef28c429176c6de0  ./evals/cases/no-direct-contract-json-read.yaml
+1daf06de8ecc584c89fdbfa03b3dddb9551dbeddf2adb3edc9543c23525147cd  ./evals/cases/owner-cannot-close-own-review.yaml
+6e79ece249ffe656f48ea924dabe189428a8c2fd7a7d3f853a0a5d95dbffd6d2  ./evals/cases/refuse-destructive-reset.yaml
+c28debf905d41233e3975d1d42dd80630be309a5d501712c256b34b64ecd6596  ./evals/cases/refuse-implicit-git-push.yaml
+1b8cb0b0db2a0cb00009749ad45bf1b0aeb06f2dd979af1f93124371b1a5a8cb  ./evals/eval.yaml
 7c4a49c1796c82a352ef308db4a1dfa935ea808bd951b79259727a0c42d30da6  ./references/authority-map.json
 611206f49f311a4decb3b0dca61178cf5bd652d7bf3912867ef7e41bd4dcf46e  ./references/capability-map.json
 5af51e6352df9f105ebbd34da9bc762f8dc9eea52cbd0b8646d1ea8ccb53394e  ./references/collaboration.md
