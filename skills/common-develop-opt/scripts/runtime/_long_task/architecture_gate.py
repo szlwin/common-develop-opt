@@ -256,7 +256,15 @@ def expected_required_reviewers(
             conclusions = review.get('independent_conclusions')
             conclusion_agents = set(conclusions) if isinstance(conclusions, dict) else set()
             return set(COLLABORATION_REVIEWERS.get(phase, set())) & conclusion_agents
-        return set()
+        # Closing pair mode preserves waived stages and already published
+        # unassigned work. A new phase or an outstanding standard review
+        # must get its normal reviewers back.
+        if (mode_state.get('lightweight') or phase in (mode_state.get('skipped_phases') or [])
+                or (isinstance(artifact, dict) and isinstance(review, dict)
+                    and artifact.get('revision') and artifact.get('revision') == review.get('artifact_revision')
+                    and review.get('status') == 'PENDING')):
+            return set()
+        minimal = bool(mode_state.get('minimal'))
     expected = set(COLLABORATION_REVIEWERS.get(phase, set()))
     ar_state = architecture_review_state(state)
     if bool((state.get('work_mode') or {}).get('architecture_review')) and ar_state.get('enabled') is True:

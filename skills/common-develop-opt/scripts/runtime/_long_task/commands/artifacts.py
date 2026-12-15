@@ -172,7 +172,7 @@ def command_publish_artifact(args: argparse.Namespace) -> int:
     if isinstance(review, dict):
         review['artifact_revision'] = revision
         if not ((state.get('work_mode') or {}).get('lightweight')
-                and lightweight_review_not_requested(state, review, reviewers)):
+                and lightweight_review_not_requested(state, review, reviewers, task_dir=task_dir, phase=phase)):
             review['status'] = 'IN_REVIEW'
     next_agent = reviewers[0] if reviewers else (state.get('project_manager_agent') or PROJECT_MANAGER_AGENT)
     next_action = (

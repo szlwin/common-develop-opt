@@ -380,7 +380,8 @@ def _validate_task_section_3(ctx):
         if isinstance(artifact, dict) and artifact.get("status") == "PASSED" and status != "PASSED":
             if (artifact_revision and artifact_revision == artifact.get("revision")
                     and lightweight_review_not_requested(state, review,
-                        reviewer_set | triggered_conditional | additional_reviewer_set)):
+                        reviewer_set | triggered_conditional | additional_reviewer_set,
+                        task_dir=task_dir, phase=phase, assertions=ctx.value("acceptance_assertions"))):
                 _validate_passed_traceability(phase, traceability, errors)
             else:
                 errors.append(f"artifact {phase} cannot be PASSED before collaboration review passes")

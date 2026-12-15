@@ -127,7 +127,7 @@ class OrderExercise(unittest.TestCase):
         self.assertEqual(result["commandResultRef"], entry["command_result_ref"])
         return result
 
-    def publish_order(self):
+    def prepare_order_review(self):
         self.start("-f", "订单列表按状态筛选", "--classification", "new-requirement", order=True)
         runs = [self.execute(case, REVISION, 0) for case in ORDER_CASES[:2]]
         results = [self.task / run["commandResultRef"] for run in runs]
@@ -140,6 +140,11 @@ class OrderExercise(unittest.TestCase):
                 check=task["validation_commands"][0], summary="订单筛选与翻页", next_action="", next_agent=AGENT))
             acceptance.command_ensure_review(argparse.Namespace(task_dir=self.task, agent=AGENT,
                 phase=self.phase, revision=""))
+        return runs, results, ids
+
+    def publish_order(self):
+        runs, results, ids = self.prepare_order_review()
+        with contextlib.redirect_stdout(io.StringIO()):
             long_task.command_publish_artifact(argparse.Namespace(task_dir=self.task, agent=self.owner,
                 attempt_id=self.attempt, evidence_id=[], open_risk=[], stage_result=""))
         outcome, = long_task.load_task_history(self.task)["outcomes"]
@@ -204,13 +209,45 @@ class OrderExercise(unittest.TestCase):
         archive_order(self, self.root, REVISION, snapshots)
         self.assertEqual(before, digest(self.task / "task_events.jsonl"))
 
+    def test_registered_review_survives_mode_change_before_publication(self):
+        from order_archive_fixture import invoke
+        from runtime import work_mode
+        from runtime._long_task import lifecycle_decision
+        self.prepare_order_review()
+        doc = self.root / "project_doc"
+        path = work_mode.work_path(doc, "V_TEST")
+        registered = acceptance.matching_manual_review_assertions(
+            acceptance.load_document(self.task), phase=self.phase, revision=REVISION)
+        self.assertEqual(2, len(registered))
+        for light in (True, False):
+            with contextlib.redirect_stdout(io.StringIO()):
+                work_mode.apply_mode_transaction(doc, "V_TEST", path, work_mode.WorkMode(lightweight=light),
+                                                 sync_tasks=True, agent=AGENT)
+            if light:
+                invoke(self.task, long_task.command_publish_artifact, self.owner, attempt_id=self.attempt,
+                       evidence_id=[], open_risk=[], stage_result="")
+            state = long_task.runtime_state(self.task)
+            review = state["collaboration_reviews"][self.phase]
+            if not light:
+                self.assertEqual(["RequirementAnalysisAgent"],
+                    long_task.active_phase_reviewers(self.task, state, self.phase, review))
+                # Future phases must have an assignee again after closing pair mode.
+                self.assertTrue(long_task.expected_required_reviewers("requirement_analysis", state, minimal=False))
+            self.assertEqual("REVIEW_PENDING", lifecycle_decision.evaluate(self.task, long_task)["currentState"])
+            before = digest(self.task / "task_events.jsonl")
+            with self.assertRaisesRegex(ValueError, "collaboration Review"):
+                invoke(self.task, long_task.command_finalize_phase)
+            self.assertEqual(before, digest(self.task / "task_events.jsonl"))
+
     def test_no_review_requires_explicit_lightweight_policy_and_no_assignments(self):
-        from runtime._long_task.phase_policy import lightweight_review_not_requested as omitted
+        from functools import partial
+        from runtime._long_task.phase_policy import lightweight_review_not_requested
         self.start("-f", "订单归档", "--classification", "new-requirement", "-ws")
         with contextlib.redirect_stdout(io.StringIO()):
             long_task.command_sync_work_mode(argparse.Namespace(task_dir=self.task, agent=AGENT))
         state = long_task.runtime_state(self.task)
         review = state["collaboration_reviews"][self.phase]
+        omitted = partial(lightweight_review_not_requested, task_dir=self.task, phase=self.phase)
         self.assertTrue(omitted(state, review, []))
         self.assertFalse(omitted(state, review, ["RequirementAnalysisAgent"]))
         self.assertFalse(omitted(dict(state, work_mode={}), review, []))

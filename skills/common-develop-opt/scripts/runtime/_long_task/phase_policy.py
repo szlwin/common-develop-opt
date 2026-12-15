@@ -128,7 +128,8 @@ def historical_lightweight_mode(state: dict[str, Any] | None) -> bool:
     return bool(mode_state.get('lightweight') or mode_state.get('lightweight_waived'))
 
 
-def lightweight_review_not_requested(state, review, reviewers):
+def lightweight_review_not_requested(state, review, reviewers, *, task_dir: Path, phase: str,
+                                     assertions=None) -> bool:
     """Only a phase published without assignments in pair mode may omit Review.
 
     PENDING distinguishes this from a standard IN_REVIEW candidate followed
@@ -140,6 +141,10 @@ def lightweight_review_not_requested(state, review, reviewers):
         and policy.get('review') == 'not_requested' and not review.get('required_reviewers')
         and review.get('status') == 'PENDING' and not reviewers
         and not review.get('independent_conclusions') and not review.get('additional_reviewers')
+        and not acceptance.matching_manual_review_assertions(
+            acceptance.load_document(task_dir) if assertions is None else {'assertions': list(assertions.values())},
+            phase=phase, revision=review.get('artifact_revision') or '',
+        )
     )
 
 

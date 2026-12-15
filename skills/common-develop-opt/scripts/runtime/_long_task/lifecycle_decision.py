@@ -253,7 +253,9 @@ def evaluate(task_dir: Path, runtime: Any, *, validation: tuple | None = None) -
                 "legalActions": ["manual_review.prepare", "manual_review.submit"],
             })
             return base
-        if lightweight_review_not_requested(state, review, runtime.active_phase_reviewers(task_dir, state, phase, review)):
+        if lightweight_review_not_requested(
+                state, review, runtime.active_phase_reviewers(task_dir, state, phase, review),
+                task_dir=task_dir, phase=phase):
             base["satisfied"].append("lightweight mode has no assigned collaboration reviewers")
         elif review.get("status") != "PASSED":
             base.update({

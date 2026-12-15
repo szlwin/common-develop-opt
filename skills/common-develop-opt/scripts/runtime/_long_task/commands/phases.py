@@ -595,7 +595,7 @@ def command_finalize_phase(args: argparse.Namespace) -> int:
     review = (state.get('collaboration_reviews') or {}).get(phase)
     if isinstance(review, dict):
         no_review = lightweight_review_not_requested(
-            state, review, active_phase_reviewers(task_dir, state, phase, review))
+            state, review, active_phase_reviewers(task_dir, state, phase, review), task_dir=task_dir, phase=phase)
         if review.get('artifact_revision') != revision or (review.get('status') != 'PASSED' and not no_review):
             raise LifecycleError(f'cannot finalize {phase} before collaboration Review passes for {revision}')
     ar_state = architecture_review_state(state)
