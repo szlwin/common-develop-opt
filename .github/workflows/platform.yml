@@ -21,7 +21,8 @@ jobs:
       matrix:
         include:
           - {os: ubuntu-latest, shell: bash, terminal: bash}
-          - {os: macos-latest, shell: bash, terminal: bash}
+          # Standard Intel runner avoids the repeated arm64 allocation timeouts.
+          - {os: macos-26-intel, shell: bash, terminal: bash}
           - {os: windows-latest, shell: cmd, terminal: cmd}
           - {os: windows-latest, shell: pwsh, terminal: powershell}
     runs-on: ${{ matrix.os }}

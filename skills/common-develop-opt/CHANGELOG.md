@@ -17,6 +17,12 @@
 - Let a lightweight documentation task finish its unassigned review gates
   without recording a review pass. Keep standard and active reviews blocking.
 - Preserve native exit codes in the PowerShell handoff test.
+- Use wk env --discover to inspect build and test suggestions with their
+  working directories, source declarations and conflicts. Discovery does
+  not run project scripts, connect to a database or grant permissions.
+- Trace affected artifacts to current sources and revisions. Keep contextual
+  links separate and reject impact paths computed for another change.
+- Include six Agent behavior evaluation cases and a partial-refund fixture.
 - Runtime 1.0 and storage model 6 are unchanged. CD-P0-01 remains a security
   exception and CD-P2-14 remains deferred for concurrent external Git index changes.
 
