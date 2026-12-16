@@ -1,6 +1,6 @@
 # Package Changes
 
-## 0.4.0 DEVELOPMENT
+## 0.4.0 STABLE
 
 - Show the affected scope, rationale and remaining questions when starting a
   task. Keep API changes, migrations and unknown impacts out of shortcuts.
