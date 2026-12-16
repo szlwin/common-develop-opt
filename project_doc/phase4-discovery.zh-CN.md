@@ -2,7 +2,7 @@
 
 2026 年 12 月 16 日 · [T10–T11 执行计划](../docs/skill-execution-plan.zh-CN.md#第四阶段识别项目和变更范围) · 分支 `codex/phase4-discovery`
 
-从 `main` 的 `fa23c1a` 开始。最终验证的代码为 `661adea2c37ecf05979d23412e8fdb7b21f28076`。Codex 实施和运行测试，独立子代理 `refund_owner` 先列业务预期，`phase4_review` 初审，`phase4_recheck` 复核修复结果。
+从 `main` 的 `fa23c1a` 开始。本地验证的代码为 `661adea2c37ecf05979d23412e8fdb7b21f28076`。Codex 实施和运行测试，独立子代理 `refund_owner` 先列业务预期，`phase4_review` 初审，`phase4_recheck` 复核修复结果。
 
 ## T10　订单、支付和前端分别怎么测
 
@@ -65,6 +65,21 @@ python3 "$skill/scripts/quality_gate.py" -g ProjectManagerAgent --profile full -
 - 全量测试运行 423 项，失败、跳过、超时均为 0。包检查、语义审计、CLI 帮助校验和 `quick_validate.py` 全部通过。基线为 `DEVELOPMENT_CLEAN`。维护时已按 [AGENTS.md](../AGENTS.md) 更新清单，上面的复查命令不会重写清单。
 - 独立复核从 `661adea` 的临时副本运行 35 项测试和 6 个 Gradle 命令行场景，全部通过。复算八项业务预期后结论一致。可查[项目识别测试](../skills/common-develop-opt/tests/test_project_discovery.py)、[退款影响测试](../skills/common-develop-opt/tests/test_refund_impact.py)和[协议回归](../skills/common-develop-opt/tests/test_protocol_and_discovery.py)。
 - 在仓库外的“安装 目录”和“订单 服务”中另跑一次。以 `REFUND` 为起点，`impact_adapter.py` 读取 12 份声明及其 12 份输入，报告写在样例目录外。通过 `wk env --check --impact-adapter-result` 校验，置信度为 `MEDIUM`。查询前后，项目内 28 个文件逐一比对 SHA-256，全部一致。
-- 本阶段只做了本地验证。Windows、Linux 和真实业务项目未复测。推送、合并、发布及扩大试点均需另行授权。T12 是否启动取决于团队是否仍需频繁询问任务进度。
+- 真实业务项目未复测。扩大试点仍需项目负责人确认。T12 是否启动取决于团队是否仍需频繁询问任务进度。
+
+## 三平台复验
+
+[分支提交 27098d8](https://github.com/szlwin/common-develop-opt/actions/runs/49832855634) 的 macOS ARM 作业在首次排队时因运行器不足被取消。单独重试后通过，执行 423 项。随后改用标准 macOS 26 Intel 运行器，并补充包变更说明。两次提交的运行代码和测试相同。
+
+[提交 06f5a59](https://github.com/szlwin/common-develop-opt/actions/runs/49836654207) 的五个作业均通过。各系统将包安装在仓库外，再从单独的项目目录启动。
+
+| 环境 | Python | 执行 | 失败 | 跳过 | 超时 |
+|---|---|---:|---:|---:|---:|
+| [Windows CMD](https://github.com/szlwin/common-develop-opt/actions/runs/49836654207/job/153558799044) | 3.11.9 | 423 | 0 | 0 | 0 |
+| [Windows PowerShell](https://github.com/szlwin/common-develop-opt/actions/runs/49836654207/job/153558799687) | 3.11.9 | 423 | 0 | 0 | 0 |
+| [macOS 26 Intel Bash](https://github.com/szlwin/common-develop-opt/actions/runs/49836654207/job/153558799464) | 3.11.9 | 423 | 0 | 0 | 0 |
+| [Linux Bash](https://github.com/szlwin/common-develop-opt/actions/runs/49836654207/job/153558799085) | 3.11.18 | 423 | 0 | 0 | 0 |
+
+[Windows 普通账户](https://github.com/szlwin/common-develop-opt/actions/runs/49836654207/job/153558798548)另跑 12 项，11 项通过，1 项因创建符号链接返回 WinError 1314 而跳过。
 
 **CD-P0-01** 安全例外继续有效。**CD-P2-14** 外部进程并发修改 Git 暂存区的问题继续延期。本次只读查询不涉及暂存区写入。
