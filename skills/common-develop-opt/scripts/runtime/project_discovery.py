@@ -104,13 +104,20 @@ def _maven(path, text, paths, add, unknown):
 def _gradle(path, text, paths, add, unknown):
     # Only literal includes. Resolving arbitrary settings would execute project code.
     tool = _launcher(path.parent, "gradle", paths)
+    text = re.sub(r"/\*.*?\*/|//[^\n]*", "", text, flags=re.S)
     if re.search(r"\bprojectDir\b|includeBuild\b", text):
         raise ValueError("自定义 Gradle 目录需要核对")
-    for line in re.sub(r"/\*.*?\*/", "", text, flags=re.S).splitlines():
-        line = line.split("//", 1)[0].strip()
-        if not line.startswith("include"):
+    # A control statement can govern the next line even without braces.
+    # Do not try to evaluate conditions or expand multiline strings.
+    if re.search(r"\b(?:if|else|when|for|while)\b|[\"']{3}", text):
+        raise ValueError("Gradle 设置含控制语句或多行字符串，需核对模块")
+    depth = 0
+    for line in text.splitlines():
+        line = line.strip()
+        if depth or not re.match(r"include\b", line):
             if re.search(r"\binclude\b", line):
-                unknown(path, "无法静态解析条件 include")
+                unknown(path, "无法静态解析非顶层 include")
+            depth += line.count("{") - line.count("}")
             continue
         names = line[len("include"):].strip().rstrip(";")
         if names.startswith("(") and names.endswith(")"):

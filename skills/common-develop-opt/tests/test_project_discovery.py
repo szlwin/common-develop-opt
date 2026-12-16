@@ -156,10 +156,13 @@ class ProjectDiscoveryTests(unittest.TestCase):
         self.assertIn("yarn.lock", str(report["conflicts"]))
 
     def test_conditional_gradle_include_marks_incomplete_coverage(self):
-        self.put("settings.gradle.kts", 'if (enabled) include(":web")')
         self.put("web/build.gradle.kts", "plugins { java }")
         self.put("go.mod", "module example.org/payments")
-        report = self.inspect()
-        self.assertEqual("PARTIAL", report["status"])
-        self.assertIn("settings.gradle.kts", str(report["unknowns"]))
-        self.assertFalse(any("gradle" in s["command"] for s in report["suggestions"]))
+        for settings in ('if (enabled) include(":web")', 'if (false)\n  include(":web")',
+                         'if (false) {\n  include(":web")\n}', 'plugins.withId("extra") {\n  include(":web")\n}'):
+            with self.subTest(settings=settings):
+                self.put("settings.gradle.kts", settings)
+                report = self.inspect()
+                self.assertEqual("PARTIAL", report["status"])
+                self.assertIn("settings.gradle.kts", str(report["unknowns"]))
+                self.assertFalse(any("gradle" in s["command"] for s in report["suggestions"]))
