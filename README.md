@@ -45,6 +45,8 @@ rm -rf .agents/skills/common-develop-opt
 cp -R skills/common-develop-opt .agents/skills/common-develop-opt
 ```
 
+From the target project root, run `python3 "$HOME/.codex/skills/common-develop-opt/scripts/wk.py" env --project-root . --discover` to inspect build and test suggestions. Each suggestion includes a working directory and a source file. The scan runs no project commands and grants no permissions. Use `--check` separately to validate declared capabilities.
+
 After installation, invoke the Skill as `$common-develop-opt`. The package declares its Python dependencies in `requirements.txt` (currently `jsonschema`), preferably installed into a dedicated virtual environment; see [INSTALL.md](INSTALL.md) for update, path selection, and troubleshooting details.
 
 The package entrypoint is `skills/common-develop-opt/SKILL.md`. Runtime contracts live in `assets/`, progressive guidance lives in `references/`, deterministic CLIs live in `scripts/`, and regression tests live in `tests/`.

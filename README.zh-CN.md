@@ -117,6 +117,18 @@ $Wk = "$HOME\.codex\skills\common-develop-opt\scripts\wk.py"
 
 Windows 默认生成 CMD 命令，PowerShell 每次开新终端后都要先设置 `WK_SHELL`。macOS 和 Linux 默认生成 Bash 命令。这个设置只影响复制到终端的命令。项目声明的验证命令仍按原来的方式执行。其他终端的示例见[安装指南](INSTALL.md#check-setup-from-a-project-directory)。
 
+### 查看项目有哪些构建和测试命令
+
+在目标项目根目录运行。下面使用全局安装路径。
+
+```bash
+python3 "$HOME/.codex/skills/common-develop-opt/scripts/wk.py" env --project-root . --discover
+```
+
+例如，看到 `web  pnpm run test:unit  (web/package.json · scripts.test:unit)`，先核对 `web/package.json` 的脚本，再到 `web` 目录运行。查询本身不会执行构建、写入任务或连接数据库。加 `--json` 可以查看全部来源、冲突和待确认项。遇到 `PARTIAL` 时先看哪些文件无法判断，遇到 `BLOCKED` 时请维护者核对互相冲突的声明。
+
+`--discover` 提供建议，`--check` 检查项目环境声明，两者分开使用。自动验证仍只执行任务中已声明的命令。识别范围和示例见[第四阶段验证记录](project_doc/phase4-discovery.zh-CN.md)。
+
 ## 最短使用流程
 
 从本仓库根目录执行时，脚本路径带 `skills/common-develop-opt/` 前缀；从安装目录执行时可以去掉此前缀。`--doc-root` 指向目标项目的文档根目录（必须包含 `version/`，不能指向版本目录本身），下文示例假定该目录位于当前工作目录并命名为 `project_doc`；它不是本仓库自带的目录。
@@ -373,6 +385,7 @@ Markdown 引用必须指向真实 heading 或显式 anchor；JSON/YAML 使用 JS
 | `next` | 返回下一合法动作；`--explain` 给出原因和责任 Agent。 |
 | `context` | 返回当前最小任务上下文和恢复顺序。 |
 | `step` | 预览或应用当前阶段的受限原子动作。 |
+| `env` | 查看已声明能力。用 `--check` 核对声明，或用 `--discover` 只读查找构建和测试命令。 |
 | `impact` | 生成 DERIVED 增量影响和最小重验计划。 |
 | `reconcile` | 对齐当前任务事实、模式和派生投影。 |
 | `close` | 在正式门禁满足时关闭任务；历史例外必须显式声明。 |
