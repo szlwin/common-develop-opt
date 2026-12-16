@@ -129,3 +129,37 @@ class ProjectDiscoveryTests(unittest.TestCase):
         (outside / "go.mod").write_text("module secret")
         symlink_or_skip(self.root / "external", outside, target_is_directory=True)
         self.assertFalse(self.inspect()["suggestions"])
+
+    def test_exact_choice_does_not_conflict_with_alternative_scripts(self):
+        self.put("web/package.json", '{"packageManager":"pnpm@10.0.0","scripts":{"test":"vitest","test:unit":"vitest run"}}')
+        self.put("project_env.md", '```json common-develop-capabilities\n'
+                 '{"test":{"command":"pnpm run test","cwd":"./web"}}\n```')
+        report = self.inspect()
+        self.assertEqual("PASSED", report["status"])
+        self.assertEqual(2, len(report["suggestions"]))
+        self.assertFalse(report["conflicts"])
+
+    def test_malformed_cwd_cannot_hide_unavailable_capability(self):
+        self.put("go.mod", "module example.org/payments")
+        for cwd in (None, "", 0, "../outside", "/external", "C:\\external", "missing"):
+            with self.subTest(cwd=cwd):
+                block = json.dumps({"test": {"available": False, "cwd": cwd}})
+                self.put("project_env.md", f"```json common-develop-capabilities\n{block}\n```")
+                self.assertEqual("BLOCKED", self.inspect()["status"])
+
+    def test_workspace_manager_conflict_without_scripts(self):
+        self.put("package.json", '{"packageManager":"pnpm@10.0.0"}')
+        self.put("yarn.lock", "")
+        self.put("go.mod", "module example.org/payments")
+        report = self.inspect()
+        self.assertEqual("BLOCKED", report["status"])
+        self.assertIn("yarn.lock", str(report["conflicts"]))
+
+    def test_conditional_gradle_include_marks_incomplete_coverage(self):
+        self.put("settings.gradle.kts", 'if (enabled) include(":web")')
+        self.put("web/build.gradle.kts", "plugins { java }")
+        self.put("go.mod", "module example.org/payments")
+        report = self.inspect()
+        self.assertEqual("PARTIAL", report["status"])
+        self.assertIn("settings.gradle.kts", str(report["unknowns"]))
+        self.assertFalse(any("gradle" in s["command"] for s in report["suggestions"]))

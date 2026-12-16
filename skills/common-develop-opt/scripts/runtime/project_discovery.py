@@ -109,6 +109,8 @@ def _gradle(path, text, paths, add, unknown):
     for line in re.sub(r"/\*.*?\*/", "", text, flags=re.S).splitlines():
         line = line.split("//", 1)[0].strip()
         if not line.startswith("include"):
+            if re.search(r"\binclude\b", line):
+                unknown(path, "无法静态解析条件 include")
             continue
         names = line[len("include"):].strip().rstrip(";")
         if names.startswith("(") and names.endswith(")"):
@@ -132,8 +134,8 @@ def _gradle(path, text, paths, add, unknown):
 def _frontend(path, text, paths, add, conflict):
     from diagnostic_io import _object
     data = json.loads(text, object_pairs_hook=_object)
-    if not isinstance(data, dict) or not isinstance(data.get("scripts"), dict):
-        raise ValueError("缺少 scripts")
+    if not isinstance(data, dict):
+        raise ValueError("package.json 必须是对象")
     folder = path.parent
     managers = {folder / name: tool for name, tool in LOCKS.items() if folder / name in paths}
     if "packageManager" in data:
@@ -144,6 +146,8 @@ def _frontend(path, text, paths, add, conflict):
     if len(set(managers.values())) > 1:
         conflict("包管理器声明不一致", managers)
         return
+    if not isinstance(data.get("scripts"), dict):
+        raise ValueError("缺少 scripts")
     manager = next(iter(managers.values()), "npm")
     deps = set()
     for section in ("dependencies", "devDependencies"):
@@ -221,9 +225,9 @@ def observe(root):
         except ValueError as exc:
             unknown(path, "重复的 JSON 键" if str(exc).startswith("DUPLICATE_JSON_KEY") else str(exc))
 
+    for source in sorted({row["source"] for row in suggestions if "managerSource" in row and row["managerSource"] is None}):
+        unknown(root / source, "未声明包管理器，需确认能否使用 npm")
     for row in suggestions:
-        if row.get("managerSource", False) is None:
-            unknown(root / row["source"], "未声明包管理器，需确认能否使用 npm")
         if row["source"] in parents:
             row["moduleSource"] = parents[row["source"]]
     if not suggestions and not unknowns and not conflicts:

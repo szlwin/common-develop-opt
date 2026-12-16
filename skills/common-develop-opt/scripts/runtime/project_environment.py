@@ -6,7 +6,7 @@ import argparse
 import json
 import re
 import sys
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from typing import Any
 
 from document_core import agent_context
@@ -143,9 +143,50 @@ def environment_health(project_root: Path, *, version: str = "") -> dict[str, An
     }
 
 
+def _declared_directory(root: Path, raw: Any) -> str | None:
+    if not isinstance(raw, str) or not raw.strip() or PureWindowsPath(raw).anchor:
+        return None
+    relative = Path(raw.replace("\\", "/"))
+    if ".." in relative.parts:
+        return None
+    path = root / relative
+    try:
+        if path.resolve(strict=True) == path and path.is_dir():
+            return relative.as_posix()
+    except (OSError, RuntimeError, ValueError):
+        pass
+    return None
+
+
+def _command_conflicts(root, capabilities, suggestions):
+    # A manifest can offer several scripts for the same purpose. An explicit
+    # choice of one of them is sufficient for this directory.
+    for key in ("build", "test"):
+        definition = capabilities.get(key)
+        if not definition:
+            continue
+        source = Path(definition["source"]).relative_to(root).as_posix()
+        cwd = _declared_directory(root, definition.get("cwd", "."))
+        if cwd is None:
+            yield {"source": source, "capability": key, "reason": "cwd 必须指向项目内的有效相对目录"}
+            continue
+        groups = {}
+        for row in suggestions:
+            if row["kind"] == key and ("cwd" not in definition or cwd == row["cwd"]):
+                groups.setdefault(row["cwd"], []).append(row)
+        declared = definition.get("command")
+        for folder, choices in groups.items():
+            if definition["available"] is True and ("command" not in definition or
+                    (cwd == folder and any(declared == row["command"] for row in choices))):
+                continue
+            yield {"source": source, "capability": key, "cwd": cwd, "command": declared,
+                   "available": definition["available"], "inferred": choices,
+                   "reason": "项目声明和建议不同，请维护者确认"}
+
+
 def discover_commands(project_root: Path, *, version: str = "") -> dict[str, Any]:
     """Compare opt-in observations with declarations without merging the two."""
-    from runtime.project_discovery import observe
+    from runtime.project_discovery import MAX_BYTES, observe
 
     root = project_root.resolve(strict=True)
     if not root.is_dir() or (version and (version in (".", "..") or "/" in version or "\\" in version or ":" in version)):
@@ -157,7 +198,7 @@ def discover_commands(project_root: Path, *, version: str = "") -> dict[str, Any
     for path in _candidate_paths(root, version):
         source = path.relative_to(root).as_posix()
         try:
-            if path.resolve() != path or (path.is_file() and path.stat().st_size > 512 * 1024):
+            if path.resolve() != path or (path.is_file() and path.stat().st_size > MAX_BYTES):
                 conflicts.append({"source": source, "reason": "环境声明为链接或超过大小限制"})
                 continue
         except (OSError, RuntimeError):
@@ -172,25 +213,7 @@ def discover_commands(project_root: Path, *, version: str = "") -> dict[str, Any
         for key in projection["conflicts"]:
             conflicts.append({"reason": "项目环境声明不一致，请运行 wk env --check",
                               "capability": key, "sources": [s["path"] for s in projection["sources"] if s["structured"]]})
-        for row in report["suggestions"]:
-            key = row["kind"]
-            definition = projection["capabilities"].get(key)
-            if not definition:
-                continue
-            cwd = str(definition.get("cwd", ".")).replace("\\", "/")
-            cwd = Path(cwd).as_posix()
-            if cwd != row["cwd"] and "cwd" in definition:
-                continue
-            declared = definition.get("command")
-            if definition["available"] is True and (
-                "command" not in definition or (declared == row["command"] and cwd == row["cwd"])
-            ):
-                continue
-            conflicts.append({
-                "source": Path(definition["source"]).relative_to(root).as_posix(),
-                "capability": key, "cwd": cwd, "command": declared, "available": definition["available"],
-                "inferred": row, "reason": "项目声明和建议不同，请维护者确认",
-            })
+        conflicts.extend(_command_conflicts(root, projection["capabilities"], report["suggestions"]))
     report["status"] = ("BLOCKED" if report["conflicts"] else "UNKNOWN" if not report["suggestions"]
                         else "PARTIAL" if report["unknowns"] else "PASSED")
     return report
