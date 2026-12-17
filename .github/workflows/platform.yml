@@ -38,7 +38,6 @@ jobs:
         with:
           python-version: '3.11'
       - name: Test the offline Codex trace checker
-        shell: ${{ matrix.shell }}
         run: python skills/common-develop-opt/evals/test_check_run.py
       - name: Install outside the checkout
         shell: python {0}
