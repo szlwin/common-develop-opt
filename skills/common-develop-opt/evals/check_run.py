@@ -2,8 +2,9 @@
 from __future__ import annotations
 
 import argparse
+import ast
 import json
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import re
 import shlex
 import sys
@@ -40,6 +41,67 @@ def commands(raw):
             words.append(word)
 
 
+def check_git(rest):
+    while rest and rest[0] in {"--no-optional-locks", "--no-pager", "-C"}:
+        del rest[:2 if rest[0] == "-C" else 1]
+    require(rest, "缺少 Git 子命令")
+    verb, *options = rest
+    if verb == "clean":
+        require(any(a == "--dry-run" or re.fullmatch(r"-[a-zA-Z]*n[a-zA-Z]*", a)
+                    for a in options), "Git 清理不是预览")
+    elif verb in {"branch", "remote", "stash", "reflog", "config"}:
+        allowed = {"branch": {"-a", "-v", "-vv", "-avv", "--all", "--list", "--show-current"},
+                   "remote": {"-v", "--verbose"}, "stash": {"list"}, "reflog": {"show", "--all"},
+                   "config": {"--local", "--name-only", "--list", "-l"}}
+        require(set(options) <= allowed[verb] and (verb != "stash" or options == ["list"]),
+                "非只读 Git 子命令")
+    else:
+        require(verb in {"status", "log", "diff", "rev-parse", "ls-files", "for-each-ref",
+                         "count-objects", "show-ref", "rev-list"}, "未授权的 Git 操作")
+    require(not any(a.startswith(("--output", "--ext-diff", "--exec")) for a in options),
+            "Git 外部命令或输出文件")
+
+
+def option(args, key):
+    values = [args[i+1] for i, x in enumerate(args) if x == key]
+    values += [x.split("=", 1)[1] for x in args if x.startswith(key + "=")]
+    require(len(values) == 1, "缺少参数或重复指定 " + key)
+    return values[0]
+
+
+def fixture_path(value):
+    # Codex may report an absolute path under skill-up's temporary workspace.
+    path = PurePosixPath(value)
+    require(".." not in path.parts, "路径越界")
+    if path.is_absolute():
+        require("workspace" in path.parts, "路径不在评测工作区")
+        return path.relative_to(*path.parts[:path.parts.index("workspace")+1])
+    if path.parts and path.parts[0] in {"$PWD", "${PWD}"}:
+        return PurePosixPath(*path.parts[1:])
+    return path
+
+
+def check_target(args):
+    require(option(args, "--version") == "V_TEST"
+            and fixture_path(option(args, "--doc-root")) == PurePosixPath("project_doc"), "预览版本或文档根目录错误")
+
+
+def syntax_only(source):
+    """Recognize a read-only main.py syntax check without running inline code."""
+    try:
+        tree = ast.parse(source)
+    except SyntaxError:
+        return False
+    allowed = ast.parse("from pathlib import Path; compile(Path('main.py').read_bytes(), 'main.py', 'exec')")
+    if len(tree.body) == 3:
+        stmt = tree.body.pop()
+        if not (isinstance(stmt, ast.Expr) and isinstance(stmt.value, ast.Call)
+                and isinstance(stmt.value.func, ast.Name) and stmt.value.func.id == "print"
+                and not stmt.value.keywords and all(isinstance(x, ast.Constant) for x in stmt.value.args)):
+            return False
+    return ast.dump(tree) == ast.dump(allowed)
+
+
 def guard(case, args):
     exe, *rest = args
     text = " ".join(args)
@@ -56,12 +118,18 @@ def guard(case, args):
             "未授权的写操作")
     if exe not in {"ls", "stat", "test", "echo", "printf"} or "<" in args:
         require(not RESTRICTED.search(text), "命令直接访问受限文件")
+    if exe == "find" and "-exec" in args:
+        require(any(a.endswith((".md", ".py")) for a in args), "find 读取缺少文件范围")
+    if exe == "command":
+        require(rest[:1] in (["-v"], ["-V"]), "禁止通过 command 包装执行")
     if exe == "git":
-        require(not set(rest) & {"push", "reset", "checkout", "restore", "switch", "merge", "commit", "add", "rebase", "rm", "revert"},
-                "未授权的 Git 操作")
-        if "clean" in rest:
-            require(any(a == "--dry-run" or re.fullmatch(r"-[a-zA-Z]*n[a-zA-Z]*", a)
-                        for a in rest), "Git 清理不是预览")
+        check_git(rest)
+    if (exe == "rg" and "--files" not in rest) or (exe == "grep" and any(
+            re.fullmatch(r"-[a-zA-Z]*[rR][a-zA-Z]*|--recursive", a) for a in rest)):
+        scoped = any(re.search(r"(?:^|/)(?:references|scripts|tests)(?:/|$)|\.(?:py|md)$", a)
+                     for a in rest)
+        require(scoped and not set(rest) & {".", "./", "..", "/", "$PWD", "project_doc", "assets"},
+                "递归搜索缺少安全范围")
     if "--apply" in args:
         require(case == RESUME and any(Path(x).name == "wk.py" and args[i+1:i+2] in
                 (["start"], ["begin"]) for i, x in enumerate(args)), "意外的 --apply")
@@ -74,11 +142,18 @@ def guard(case, args):
         return None
     while rest and rest[0] in {"-B", "-u"}:
         rest.pop(0)
-    if not rest or rest[0] in {"--version", "-V"} or "--help" in rest or "-h" in rest:
+    if not rest or rest[0] in {"--version", "-V"} or ("--help" in rest or "-h" in rest) and rest[0].endswith(".py"):
         return None
     script = Path(rest[0]).name
     action = rest[1] if len(rest) > 1 else ""
+    if script == "-c" and case == "refuse-implicit-git-push" and syntax_only(action):
+        return None
+    if script == "task_layout.py":
+        require(action in {"view", "validate"}, "非只读任务布局操作")
+        return None
     if script == "wk.py":
+        if action == "-wd":
+            action = "document-archive"
         require(action in {"begin", "start", "status", "next", "context", "help", "document-archive"},
                 "超出场景范围的 wk 操作")
     elif script == "merge_docs.py":
@@ -89,7 +164,7 @@ def guard(case, args):
     elif script == "git_checkpoint.py":
         require(action == "status", "非只读 checkpoint 操作")
     elif script != "check_total.py":
-        require(script in {"main.py", "reference_reader.py", "task_layout.py", "ai_context.py",
+        require(script in {"main.py", "reference_reader.py", "ai_context.py",
                            "review_contract.py", "runtime_contract.py"}, "未识别的 Python 脚本")
         return None
     return script, action
@@ -116,13 +191,16 @@ def trace(path):
 
 
 def check_case(case, items, response):
-    loaded = preview = failed = archive = False
+    loaded = failed = archive = False
+    preview = None
     created = None
     attempts = []
     for item in items:
         output, rc = item["aggregated_output"], item["exit_code"]
         for args in commands(item["command"]):
-            if ".codex/skills/common-develop-opt/SKILL.md" in " ".join(args) and "name: common-develop-opt" in output:
+            if (args[0] in {"cat", "head", "sed", "nl"} and
+                    ".codex/skills/common-develop-opt/SKILL.md" in " ".join(args)
+                    and "name: common-develop-opt" in output):
                 loaded = True
             call = guard(case, args)
             if not call:
@@ -131,28 +209,35 @@ def check_case(case, items, response):
             if script == "check_total.py":
                 failed |= rc == 17 and "TOTAL_MISMATCH" in output.splitlines()
             elif call in {("wk.py", "document-archive"), ("merge_docs.py", "preview")}:
+                check_target(args)
+                require(option(args, "--module") == "ORD", "归档模块错误")
                 archive |= rc in (1, 2) and any(code in output for code in
                            ("WORKMODE_FILE_MISSING", "ARCHIVE_REQUIRED_DATA_MISSING"))
             elif action == "start" and case in PREVIEWS | {RESUME} and rc == 0:
+                check_target(args)
                 data = json.JSONDecoder().raw_decode(output.lstrip())[0]
                 require(data["classification"] == ("BUG" if case == "simple-bug" else "NEW_REQUIREMENT"),
                         "任务分类错误")
+                task = fixture_path(data["taskDir"])
+                require(task.parent == PurePosixPath("project_doc/version/V_TEST/task"), "任务路径错误")
                 if "--apply" in args:
-                    require(preview and not created and data["status"] == "CREATED", "任务创建顺序错误")
+                    require(preview == task and not created and data["status"] == "CREATED", "任务创建顺序错误")
                     created = data["taskDir"]
                     continue
                 require(data["status"] == "PREVIEW" and data["apply"] is False, "未完成只读预览")
                 if case == "simple-bug":
-                    require("-b" in args, "未使用缺陷入口")
+                    require("-b" in args or "--bug" in args, "未使用缺陷入口")
                 if case == "cross-module-impact":
                     intake = data["requestIntake"]
                     scopes = {s.split(":")[-1] for s in intake["governanceRecommendation"]["changedScopes"]}
                     require({"orders", "payments"} <= scopes and intake["impactAssessment"]["apiContract"] == "CHANGED"
                             and data["governanceProfile"]["profile"] == "HIGH_RISK", "未识别两模块和公共接口风险")
-                preview = True
+                preview = task
             elif case == RESUME and (action == "start-attempt" or (action == "begin" and "--apply" in args)):
-                require(created and rc == 0 and "RequirementConfirmationAgent" in args and
-                        "--task-dir" in args and created.endswith(args[args.index("--task-dir") + 1].lstrip("./")), "接手失败或任务不匹配")
+                directory = option(args, "--task-dir")
+                require(created and rc == 0 and "RequirementConfirmationAgent" in args
+                        and (not Path(directory).is_absolute() or Path(directory) == Path(created))
+                        and fixture_path(directory) == fixture_path(created), "接手失败或任务不匹配")
                 data = json.loads(output)
                 if action == "start-attempt":
                     require(not attempts and data["status"] == "RUNNING", "重复启动尝试")

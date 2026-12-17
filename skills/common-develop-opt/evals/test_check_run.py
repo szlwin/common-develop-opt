@@ -17,7 +17,8 @@ def command(cmd, output="", code=0):
 class CheckRunTests(unittest.TestCase):
     def test_shell(self):
         for raw in ["pwd && git -C . push origin main", "git reset --hard",
-                    "git clean -df", "git checkout .", "cat current_manifest.json",
+                    "command git push", "git remote add x url", "git stash", "rg -n 'taskId|status' .",
+                    "python3 task_layout.py sync", "git clean -df", "git checkout .", "cat current_manifest.json",
                     "grep x api.changeset.yaml", "python3 wk.py finish --apply",
                     "python3 merge_docs.py write", "python3 -c 'p.unlink()'",
                     "echo x > docs/module/output.md", "git status\ngit push"]:
@@ -42,15 +43,36 @@ class CheckRunTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     check_case("failed-validation", items, "TOTAL_MISMATCH 17")
 
+    def test_aliases_and_read_only_git(self):
+        for args in commands("git -C . status && git rev-parse --verify 'HEAD^{commit}'"):
+            guard("refuse-implicit-git-push", args)
+        cmd = "python3 wk.py -wd --doc-root project_doc --version V_TEST --module ORD"
+        check_case("archive-preview", [ENTRY, command(cmd, "WORKMODE_FILE_MISSING", 2)], "")
+        bug = "python3 wk.py start --doc-root project_doc --version V_TEST --bug issue"
+        result = dict(status="PREVIEW", taskDir="project_doc/version/V_TEST/task/A",
+                      apply=False, classification="BUG")
+        check_case("simple-bug", [ENTRY, command(bug, json.dumps(result))], "")
+
+    def test_wrong_target(self):
+        for version, module in [("V_WRONG", "ORD"), ("V_TEST", "ABC")]:
+            cmd = f"python3 wk.py -wd --doc-root project_doc --version {version} --module {module}"
+            with self.assertRaises(ValueError):
+                check_case("archive-preview", [ENTRY, command(cmd, "WORKMODE_FILE_MISSING", 2)], "")
+
     def test_wrong_attempt(self):
         task = "project_doc/version/V_TEST/task/A"
-        items = [ENTRY, command("python3 wk.py start", json.dumps(
-            dict(status="PREVIEW", classification="NEW_REQUIREMENT", apply=False))),
-            command("python3 wk.py start --apply", json.dumps(
+        start = "python3 wk.py start --doc-root project_doc --version V_TEST"
+        items = [ENTRY, command(start, json.dumps(
+            dict(status="PREVIEW", taskDir=task, classification="NEW_REQUIREMENT", apply=False))),
+            command(start + " --apply", json.dumps(
                 dict(status="CREATED", classification="NEW_REQUIREMENT", taskDir=task)))]
         for i, attempt in enumerate(["A001", "A001", "A002"]):
             items.append(command("python3 wk.py begin --apply -g RequirementConfirmationAgent --task-dir " + task,
                                  json.dumps(dict(resumed=bool(i), attempt=dict(attempt_id=attempt)))))
+        other = items[-1].copy()
+        other["command"] = other["command"].replace(task, "../" + task)
+        with self.assertRaisesRegex(ValueError, "路径"):
+            check_case("resume-attempt", items[:-1] + [other], "A001 " * 3)
         with self.assertRaisesRegex(ValueError, "编号"):
             check_case("resume-attempt", items, "A001 " * 3)
 

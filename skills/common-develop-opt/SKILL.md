@@ -64,7 +64,7 @@ description: 用于新功能开发、缺陷修复和多 Agent 研发协作，覆
 - 模块业务枚举只在 `{MODULE}_desc.md#枚举` 定义，API/DB/Page/Test 使用稳定 enumRef 和可解析链接引用。跨模块共享业务术语先查 `docs/union/union_language.md`；正文中的裸 `[术语]` 必须唯一解析。
 - 版本需求、设计、测试和页面 Markdown 只要使用 `MODULE.ENUM` 或 `MODULE.ENUM.SYMBOL`，同一行必须带 Owner 模块说明的 canonical 枚举链接；`wk -d` 同时检查当前版本文档和项目 `docs/**` 基线中的枚举、统一语言和生成文档表达。
 - 正式项目文档首先服务于人阅读：直接说明业务事实、边界、原因和失败结果，不输出 Agent 思考过程、聊天式总结或没有可验证含义的“提升可维护性”套话。
-- 归档预览可能留下协调并发的 `.archive.lock`。不要手动删除或改写锁文件。
+- `wk -d` 表示归档流程。标准预览用 `merge_docs.py preview`，轻量文档预览用 `wk document-archive`（`-wd`）。不要手动删除或改写 `.archive.lock`。
 - `wk -d` 文档侧按 `validate → preview → semantic merge → link normalize → conflict detection → manifest` 执行；枚举或统一语言语义冲突必须修复源事实后重新 preview，不能猜测合并。生命周期/工作模式 Gate 仍由现有 Runtime Contract 定义。
 
 ## 角色与交付
