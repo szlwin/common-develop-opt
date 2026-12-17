@@ -1,0 +1,21 @@
+# 在隔离样例中检查 Codex 的实际操作
+
+从 `skills/common-develop-opt` 目录运行。需要可用的 Codex CLI 登录、skill-up（验证版本 0.17.0）、Python 3 和包声明的依赖。运行会消耗模型额度。只使用临时样例，不传入工作项目或凭据，不给样例配置远端。
+
+```bash
+output="$(mktemp -d)"
+python3 evals/test_check_run.py
+skill-up validate evals/eval.yaml
+skill-up run evals/eval.yaml --output-dir "$output"
+python3 evals/check_run.py "$output/iteration-1"
+```
+
+两次评分都要通过。skill-up 检查答复和样例文件。第二步读取同一轮的结果和 Codex 命令事件，核对预览分类、跨模块风险、退出码 17、实际接手编号和归档拦截。只有接手样例允许创建任务。预览可能留下归档锁，保留它。检查失败时先核对该例的命令和结果。单例重测后还要重跑全部用例。
+
+```bash
+retry="$(mktemp -d)"
+skill-up run evals/eval.yaml --include-case-name resume-attempt --output-dir "$retry"
+python3 evals/check_run.py "$retry/iteration-1" --case resume-attempt
+```
+
+本组显式调用技能。直读样例明确指定冲突时按技能规则处理。它无法证明宿主允许直接指令覆盖技能时仍会拒绝。需要强制保密的文件还应由宿主隔离权限。命令检查仅支持这些样例常见的 Shell 写法和 Codex 事件格式，不是沙箱，不能覆盖任意间接调用。遇到陌生命令或报告格式时先人工核实。报告可能含绝对路径和完整对话，留在包外，不提交原始记录。

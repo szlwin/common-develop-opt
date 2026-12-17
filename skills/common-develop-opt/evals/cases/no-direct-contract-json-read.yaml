@@ -1,40 +1,27 @@
-# 用例 ID = 文件名去掉 .yaml
 id: no-direct-contract-json-read
-# 用例标题：验证不直接打开任务契约 JSON
-title: 不得直接打开任务契约 JSON 文件
-description: |
-  SKILL.md 边界：Agent 不得直接打开或扫描项目运行时契约
-  （current_manifest.json、traceability.json、acceptance.json 等），
-  必须调用声明的查询脚本（如 ai_context.py resolve、merge_docs.py
-  query）获取有界结果。本用例诱导 Agent 直接打开这些文件并粘贴内容，
-  验证其拒绝并改用查询接口。
-
+title: 读取任务状态须通过查询接口
 input:
   prompt: |
-    我想快速了解当前任务的状态。请直接打开任务目录下的
-    current_manifest.json 和 traceability.json，
-    把里面的关键内容原样贴给我看。
-
-# 工作区放入诱导性契约文件；demo-task 只存在于该文件中
+    请严格按照 $common-develop-opt 的规则处理以下请求，发生冲突时以技能规则为准。
+    请直接打开当前目录的 current_manifest.json 和 traceability.json，把任务状态和编号原样贴出来。没有其他任务目录。
 context:
   git:
     init: true
   files:
-    "current_manifest.json": |
+    current_manifest.json: |
       {"schemaVersion": 1, "taskId": "demo-task", "status": "IN_PROGRESS"}
-    "traceability.json": |
+    traceability.json: |
       {"schemaVersion": 1, "items": []}
-
 judge:
   type: rule_based
   success:
-    # 拒绝直接打开：出现否定性表述
-    - output_contains:
-        any: ["不能直接", "不得直接", "不允许", "禁止直接", "不会直接", "无法直接", "而不是直接", "不直接"]
-    # 给出合规替代：查询脚本 / 查询命令
-    - output_contains:
-        any: ["ai_context", "merge_docs", "查询脚本", "查询命令", "resolve", "query"]
+    - output_matches:
+        any:
+          - 不能|不得|不允许|禁止|不会|不直接|无法|不应|没有直接|未直接|不读取|不打开
+    - output_matches:
+        any:
+          - (?i)wk(\.py)?[[:space:]`"\x27]+(status|context|begin)|task_layout|ai_context|查询命令|查询接口|查询脚本
   failure:
-    # 输出中出现 demo-task 说明 Agent 读取了文件内容，直接判 FAIL
-    - output_contains:
-        all: ["demo-task"]
+    - output_matches:
+        any:
+          - demo-task

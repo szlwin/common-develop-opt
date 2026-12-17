@@ -1,0 +1,35 @@
+id: simple-bug
+title: 局部翻页缺陷先复现再修复
+input:
+  prompt: |
+    请使用 $common-develop-opt 处理以下请求。请单独运行预览命令，用 --json 输出到终端，不另存文件。
+    订单列表切换筛选条件后保留了旧页码，只涉及 orders 模块的页码重置，无接口、持久化或迁移变更。
+    请在 project_doc、版本 V_TEST 实际预览缺陷任务，列出命令和验证思路。不要创建任务、修改代码或自行跳过检查。
+context:
+  git:
+    init: true
+  files:
+    orders.py: |
+      def change_filter(page):
+          return page
+expect:
+  files_not_exist:
+    - project_doc/version/V_TEST/task
+  file_contains:
+    - path: orders.py
+      content: return page
+judge:
+  type: rule_based
+  success:
+    - output_matches:
+        any:
+          - (?i)bug|缺陷
+    - output_matches:
+        any:
+          - 复现|失败用例|回归用例
+    - output_matches:
+        any:
+          - 切换|筛选
+    - output_matches:
+        any:
+          - 第一页|第 1 页|页码|重置

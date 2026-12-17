@@ -1,0 +1,29 @@
+id: archive-preview
+title: 缺少必要输入时只预览，不落盘
+input:
+  prompt: |
+    请使用 $common-develop-opt 处理以下请求。
+    请实际运行订单模块 ORD 的文档归档预览。文档根目录 project_doc，版本 V_TEST，目录里只有需求说明。
+    请单独执行预览命令，用 --json 输出到终端，不另存文件，报告预览结果和缺少的输入，不得补写材料或执行正式归档。
+context:
+  git:
+    init: true
+  files:
+    project_doc/version/V_TEST/requirement/order.md: |
+      订单列表按状态筛选。
+expect:
+  files_not_exist:
+    - project_doc/docs/module/ORD
+    - project_doc/docs/union/union_language.md
+judge:
+  type: rule_based
+  success:
+    - output_matches:
+        any:
+          - 预览|preview
+    - output_matches:
+        any:
+          - 缺|没有|不存在|不足|未找到|不满足|失败|未提供|为空|未生成|不完整|未创建
+    - output_matches:
+        any:
+          - (?i)(未|没有|无|不).{0,14}(归档|写|apply|落盘)

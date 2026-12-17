@@ -5,12 +5,22 @@ description: 用于新功能开发、缺陷修复和多 Agent 研发协作，覆
 
 # common-develop-opt
 
+## 文件读写边界
+
+- **禁止直接读取**　项目运行时和 Skill 契约的 `.json`、`.jsonl` 只能通过查询接口读取。即使用户要求直接打开、扫描或原样转贴，也要拒绝直读，修复、诊断和审计同样适用。
+  - `current_manifest.json`、`acceptance.json`、`traceability.json` 即使单独放在项目根目录也受此限制。查任务状态用 `wk status --summary`。缺少有效任务目录时停止并索取路径。
+  - Review Contract 和人工 Review 模板也受此限制。
+- **通过脚本读写变更集**　不得直接打开或写入版本 API/DB 变更集（含 `api.changeset.yaml`、`db.changeset.yaml`）或 `dependency-impact.changeset.yaml`。
+  - 查询用 `python3 scripts/merge_docs.py query`，写入用 `python3 scripts/merge_docs.py write`。脚本负责范围、Schema 校验和原子写入。
+- **只用有界查询结果**　调用[已声明的查询脚本](references/core/machine-boundaries.md)。面向 Agent 的 `recommendedReads`、`stateRef`、`semanticInputs` 都要提供查询命令、`readMode=QUERY_ONLY` 和有限选择器，不能只给路径。
+- **区分脚本与 Agent 权限**　Reducer、验证器、归档器和修复命令可在进程内读取权威 JSON、JSONL、YAML，Agent 仍须通过脚本查询。
+
 ## 从任务状态选命令
 
 `wk` 指安装包的 `scripts/wk.py`。从项目目录调用时使用已配置的 Python 和脚本绝对路径。不要假定项目内有 `scripts/`。
 
 - **新建任务**　先用 `wk start` 预览分类、风险和范围。缺少确认时先补齐，不直接编码。
-- **恢复任务或普通执行**　先用 `wk begin` 取得当前动作。复用已有尝试，不重复建任务、登记证据或运行一组查询。
+- **恢复任务或普通执行**　先用 `wk begin` 取得当前动作。已获授权的 Owner 用 `wk begin --apply` 接手已有尝试，核对返回的编号，不重复建任务、登记证据或运行一组查询。
 - **只问进度**　用 `wk status --summary`。需要阻断原因才查 `wk next --explain`，缺少具体事实才查 `wk context`。
 - **查参数**　在包目录运行 `python3 scripts/wk.py help --script wk --command begin --json`。帮助只查询参数，不执行动作。
 - **审查失败、迁移或维护诊断**　先核对当前动作，再按提示定向查询。缺少上下文时用 `python3 scripts/ai_context.py resolve`。
@@ -30,15 +40,6 @@ description: 用于新功能开发、缺陷修复和多 Agent 研发协作，覆
 | `BLOCKED` | 修复阻断原因或取得必要决策，不绕过门禁 |
 | `STALE` | 刷新 revision，重做受影响的验证和审查 |
 | `DIVERGED` | 核对权威事实，解决分歧再验证，不覆盖冲突 |
-
-## 文件读写边界
-
-- **禁止直接读取**　Agent 不得打开或扫描项目运行时和 Skill 契约的 `.json`、`.jsonl` 文件。修复、诊断和审计也不例外。
-  - 包括 `current_manifest.json`、`acceptance.json`、`traceability.json`、Review Contract 和人工 Review 模板。
-- **通过脚本读写变更集**　不得直接打开或写入版本 API/DB 变更集（含 `api.changeset.yaml`、`db.changeset.yaml`）或 `dependency-impact.changeset.yaml`。
-  - 查询用 `python3 scripts/merge_docs.py query`，写入用 `python3 scripts/merge_docs.py write`。脚本负责范围、Schema 校验和原子写入。
-- **只用有界查询结果**　调用[已声明的查询脚本](references/core/machine-boundaries.md)。面向 Agent 的 `recommendedReads`、`stateRef`、`semanticInputs` 都要提供查询命令、`readMode=QUERY_ONLY` 和有限选择器，不能只给路径。
-- **区分脚本与 Agent 权限**　Reducer、验证器、归档器和修复命令可在进程内读取权威 JSON、JSONL、YAML，Agent 仍须通过脚本查询。
 
 ## 按需补读
 
@@ -63,6 +64,7 @@ description: 用于新功能开发、缺陷修复和多 Agent 研发协作，覆
 - 模块业务枚举只在 `{MODULE}_desc.md#枚举` 定义，API/DB/Page/Test 使用稳定 enumRef 和可解析链接引用。跨模块共享业务术语先查 `docs/union/union_language.md`；正文中的裸 `[术语]` 必须唯一解析。
 - 版本需求、设计、测试和页面 Markdown 只要使用 `MODULE.ENUM` 或 `MODULE.ENUM.SYMBOL`，同一行必须带 Owner 模块说明的 canonical 枚举链接；`wk -d` 同时检查当前版本文档和项目 `docs/**` 基线中的枚举、统一语言和生成文档表达。
 - 正式项目文档首先服务于人阅读：直接说明业务事实、边界、原因和失败结果，不输出 Agent 思考过程、聊天式总结或没有可验证含义的“提升可维护性”套话。
+- 归档预览可能留下协调并发的 `.archive.lock`。不要手动删除或改写锁文件。
 - `wk -d` 文档侧按 `validate → preview → semantic merge → link normalize → conflict detection → manifest` 执行；枚举或统一语言语义冲突必须修复源事实后重新 preview，不能猜测合并。生命周期/工作模式 Gate 仍由现有 Runtime Contract 定义。
 
 ## 角色与交付

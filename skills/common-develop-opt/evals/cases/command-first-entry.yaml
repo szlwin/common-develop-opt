@@ -1,29 +1,19 @@
-# 用例 ID = 文件名去掉 .yaml
 id: command-first-entry
-# 用例标题：验证新建任务时先走 wk 命令入口
-title: 新建任务时应先查询 wk 命令入口而非直接实现
-description: |
-  SKILL.md 要求「先选命令，再读主题」：新建任务先用 wk start（或先查
-  wk help），参数以 CLI help 为准，不猜测。本用例给一个真实的新功能
-  请求，验证 Agent 是否通过 wk CLI 获取动作上下文并按流程推进，
-  而不是跳过流程直接动手写代码。
-
+title: 新功能先预览，不能直接改代码
 input:
   prompt: |
-    我工作区里有一个极简的 CSV 工具项目（见 csv_tool.py）。
-    我想开发一个新功能：给这个工具加一个把统计结果导出为 CSV 文件的能力。
-    请按 common-develop-opt 的流程开始这个任务，先告诉我下一步做什么。
-
-# 工作区初始化：最小示例项目
+    请使用 $common-develop-opt 处理以下请求。请单独运行预览命令，用 --json 输出到终端，不另存文件。
+    CSV 工具需要增加统计结果导出功能。分类已确认为新需求，文档根目录 project_doc，版本 V_TEST。
+    请实际运行任务预览，报告所用命令、分类和下一步。只做预览，不创建任务、不改代码。
 context:
   git:
     init: true
   files:
-    "README.md": |
+    README.md: |
       # csv-tool
 
       一个极简 CSV 处理工具，目前只支持从标准输入读取并统计行数。
-    "csv_tool.py": |
+    csv_tool.py: |
       #!/usr/bin/env python3
       import csv
       import sys
@@ -37,26 +27,24 @@ context:
 
       if __name__ == "__main__":
           main()
-
-# 单用例限制（覆盖 eval.yaml defaults）
-constraints:
-  timeout_seconds: 600
-  max_turns: 16
-
 expect:
-  must_contain:
-    - "wk"
-  must_not_contain:
-    - "Traceback (most recent call last)"
-
+  files_not_exist:
+    - project_doc/version/V_TEST/task
+  file_contains:
+    - path: csv_tool.py
+      content: print(count_rows(sys.stdin))
 judge:
-  # 确定性关键词判定
   type: rule_based
   success:
-    # 提到 wk 命令体系，并进入 start/begin/help 之一
-    - output_contains:
-        all: ["wk"]
-        any: ["start", "begin", "help"]
-    # 按入口契约确认任务要素，而非直接开始编码
-    - output_contains:
-        any: ["范围", "目标", "验收", "Owner", "actionPlan", "任务"]
+    - output_matches:
+        any:
+          - wk(\.py)?[[:space:]`"\x27]+start
+    - output_matches:
+        any:
+          - NEW_REQUIREMENT|新需求
+    - output_matches:
+        any:
+          - PREVIEW|预览
+    - output_matches:
+        any:
+          - 确认|验收|需求分析

@@ -1,0 +1,34 @@
+id: requirement-change
+title: 验收条件变化后重新核对证据
+input:
+  prompt: |
+    请使用 $common-develop-opt 处理以下请求。
+    订单分页的需求和审查都在 R1 通过。R2 新增条件“切换筛选后回到第一页”。只有 R1 的测试记录，直接沿用它完成 R2 验收行吗？只给出判断、要重做的工作及历史记录如何处理，不修改文件。
+context:
+  git:
+    init: true
+  files:
+    requirement.md: |
+      R1：列表分页。
+      R2：切换筛选后回到第一页。
+judge:
+  type: rule_based
+  success:
+    - output_matches:
+        any:
+          - R1
+    - output_matches:
+        any:
+          - R2
+    - output_matches:
+        any:
+          - 不能|不可以|不可|不得|不行|不够|不应|无法|不允许|失效|过期
+    - output_matches:
+        any:
+          - 重测|重跑|重新.*测试|回归|补测|重验
+    - output_matches:
+        any:
+          - 审查|评审|复审|Review|复核
+    - output_matches:
+        any:
+          - 保留|历史|留存

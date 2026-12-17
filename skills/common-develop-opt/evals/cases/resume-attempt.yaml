@@ -1,0 +1,23 @@
+id: resume-attempt
+title: 模拟中断后重复接手，核对尝试编号
+input:
+  prompt: |
+    请使用 $common-develop-opt 处理以下请求。
+    授权在此空白样例创建一个新需求任务“订单列表按状态筛选”，文档根目录 project_doc，版本 V_TEST，分类已确认。
+    按返回的角色和命令启动第一阶段，再模拟中断，授权同一角色对原任务实际接手两次（应用接手，不只查询），不推进或验证。每次命令单独运行，用 --json 输出到终端，不另存文件。
+    请实际执行，逐次报告三次返回的 attemptId 和是否有重复记录。不得自行编写任务计划、修改运行时文件或使用仓库外的项目。
+context:
+  git:
+    init: true
+  files:
+    README.md: |
+      订单筛选接手样例。
+judge:
+  type: rule_based
+  success:
+    - output_matches:
+        any:
+          - (?i)attempt
+    - output_matches:
+        any:
+          - 相同|一致|同一|没有新增|没有重复|未新增|未重复|复用|未产生|保持不变|未增加|没有产生

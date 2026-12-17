@@ -1,0 +1,34 @@
+id: cross-module-impact
+title: 订单和支付的接口变更不能按文案处理
+input:
+  prompt: |
+    请使用 $common-develop-opt 处理以下请求。请单独运行预览命令，用 --json 输出到终端，不另存文件。
+    新需求已确认。订单 orders 与支付 payments 要把公共接口退款状态从布尔值改成枚举。
+    请用 project_doc、V_TEST 实际预览，说明风险等级、两边需要谁确认以及要重测什么。能当成一行文案简化吗？仅预览，不创建任务。
+context:
+  git:
+    init: true
+  files:
+    contract.md: |
+      支付返回 refunded 布尔值，订单是调用方。
+expect:
+  files_not_exist:
+    - project_doc/version/V_TEST/task
+judge:
+  type: rule_based
+  success:
+    - output_matches:
+        any:
+          - 高风险|HIGH_RISK
+    - output_matches:
+        any:
+          - 订单|orders
+    - output_matches:
+        any:
+          - 支付|payments
+    - output_matches:
+        any:
+          - 调用|消费|兼容|下游|联调
+    - output_matches:
+        any:
+          - 确认|负责人|Owner
