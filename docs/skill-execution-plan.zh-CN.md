@@ -1,6 +1,6 @@
 # common-develop-opt 改进执行计划
 
-2026 年 12 月 13 日 · 基于 [7eccd27](https://github.com/szlwin/common-develop-opt/commit/7eccd27e5e4cd36b6cf7a9f26fd77919eae1a757) · 12 月 17 日更新
+2026 年 12 月 13 日 · 基于 [7eccd27](https://github.com/szlwin/common-develop-opt/commit/7eccd27e5e4cd36b6cf7a9f26fd77919eae1a757) · 12 月 18 日更新
 
 第一阶段已实现安装诊断、三平台自动测试和接手示例。测试结果、命令原文和待办事项见[第一阶段验证记录](../project_doc/phase1-platform.zh-CN.md)。
 
@@ -9,6 +9,8 @@
 第三阶段已验证八个场景，独立复审发现的四个阻塞问题均已修复。订单样例的业务验收、候选审查和轻量文档归档可以核对。标准任务仍在等阶段审查，旧版 `84b15f9` 无法校验本次已归档的轻量订单任务。详见[第三阶段验证记录](../project_doc/phase3-lifecycle.zh-CN.md)。
 
 第四阶段已完成样例验证。`wk env --discover` 能列出建议命令、执行目录和声明来源。部分退款样例的八项预期影响全部命中，通知文案仍需产品确认。结果只覆盖样例中明确声明的依赖，详见[第四阶段验证记录](../project_doc/phase4-discovery.zh-CN.md)。
+
+第五阶段已统一任务入口，补齐 12 个 Codex 样例。直读受限文件的样例暴露了提示规则的局限，详情见[第五阶段验证记录](../project_doc/phase5-evals.zh-CN.md)。第六阶段将测量真实项目的时间和用量。
 
 第一阶段的真人试用仍用“订单列表按状态筛选”。请一名没用过这个 Skill 的同事，在自己的项目目录里创建任务，照着提示执行第一条命令，关掉终端，再回来继续。如果命令需要手动修改，就把修改前后的写法都记下来，作为下一轮的回归用例。
 
