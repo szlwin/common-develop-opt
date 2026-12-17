@@ -58,7 +58,7 @@ DOC_ROOT/version/{VERSION}/task/{TARGET_ID}/
 - `task_plan.json`：ImplementationPlanAgent / ProjectManagerAgent 按阶段职责维护静态执行规格；不得写运行态字段。
 - issue：提出者、owner、validator 通过 `ISSUE_*` event 执行新增、指派、修复、验证、关闭、延期与重开；新任务没有 mutable `review_issues.md`。
 - `traceability.json`：需求分析阶段由 `requirement_doc.py finalize-requirement-analysis` 原子完成初始化与更新。
-- 跨会话默认先消费 `wk status`、`wk next --explain`、`wk context` 和当前 revision 文档；仅在需要紧凑恢复摘要时通过 `wk context` 查询 `traceabilitySummary`，`current_impact` 只由 `wk next` 间接消费。Agent 不直接打开任何 Manifest/Traceability/Impact JSON；完整追踪文档仅通过 Trace/Acceptance ID 定向查询或明确审计脚本读取。
+- 跨会话接手先用 `wk begin`，只查进度用 `wk status --summary`；仅在需要紧凑恢复摘要时通过 `wk context` 查询 `traceabilitySummary`，`current_impact` 只由 `wk next` 间接消费。Agent 不直接打开任何 Manifest/Traceability/Impact JSON；完整追踪文档仅通过 Trace/Acceptance ID 定向查询或明确审计脚本读取。
 - 版本级 `work_record.md`：所有 Agent 只通过 `finish-attempt` 或 `append-work-event` 追加摘要事件，不复制 task-local 完整历史。
 
 当前执行身份、项目管理责任、下一动作、开放问题和 current attempt 均从 event reducer/current context 获取；不得以某个 cache 文件是否存在推断生命周期事实。
@@ -66,7 +66,7 @@ DOC_ROOT/version/{VERSION}/task/{TARGET_ID}/
 
 ### 长任务与任务存储契约
 
-长任务记录字段使用 `schema v2`；任务存储职责由事件账本、静态计划和派生 manifest 分别承担，不把长任务业务字段与存储实现混在一起。版本级 `work_record.md` 独立使用 schema v4 canonical Markdown。阶段顺序、Reviewer、状态域和 work record 版本读取 `assets/runtime/runtime-contract.json`。
+长任务记录字段使用 `schema v2`；任务存储职责由事件账本、静态计划和派生 manifest 分别承担，不把长任务业务字段与存储实现混在一起。版本级 `work_record.md` 独立使用 schema v4 canonical Markdown。阶段顺序、Reviewer、状态域和 work record 版本由脚本读取 `assets/runtime/runtime-contract.json`。
 
 
 ### 状态

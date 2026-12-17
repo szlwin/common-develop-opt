@@ -11,7 +11,7 @@
 
 ## 1. 执行模型
 
-执行策略只读取 `assets/runtime/runtime-contract.json#/executionPolicy`：全流程固定为 `SEQUENTIAL`。A、B、C 可以按阶段组织，但必须按 `project_process.md` 声明顺序逐个执行；同一时刻最多一个目标或任务处于实际执行状态。
+执行策略由脚本读取 `assets/runtime/runtime-contract.json#/executionPolicy`：全流程固定为 `SEQUENTIAL`。A、B、C 可以按阶段组织，但必须按 `project_process.md` 声明顺序逐个执行；同一时刻最多一个目标或任务处于实际执行状态。
 
 阶段推进顺序：
 

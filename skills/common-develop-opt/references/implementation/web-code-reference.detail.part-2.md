@@ -17,7 +17,7 @@
 
 ## 3. FULL 模板
 
-只有等级为 `FULL` 时读取 `assets/package/frontend-code-spec.template.json`。模板是机器可读骨架，不是项目事实；生成前必须用真实 `targetFiles`、`implementationReferences`、API、字段、权限、状态和测试信息替换示例值。
+只有等级为 `FULL` 时才由脚本读取 `assets/package/frontend-code-spec.template.json`。模板是机器可读骨架，不是项目事实；生成前必须用真实 `targetFiles`、`implementationReferences`、API、字段、权限、状态和测试信息替换示例值。
 
 最小必备顶层字段：`meta`、`componentMapping`、`api`、`dataSources`、`query/table/forms/dialogs/actions`、`codeRules`、`confirmItems`。
 

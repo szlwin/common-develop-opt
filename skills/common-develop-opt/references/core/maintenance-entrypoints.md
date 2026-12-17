@@ -6,7 +6,7 @@
 
 ## 详细规则
 
-本文只维护入口分层和维护约束，不复制 Runtime、Review 或 Evidence 的完整契约。具体字段和门禁请回到对应的 `assets/*.json`、`SKILL.md` 和 Reference。
+本文只维护入口分层和维护约束，不复制 Runtime、Review 或 Evidence 的完整契约。字段和门禁用[定向查询](machine-boundaries.md)核对，契约链接只标识来源。
 
 ## 1. 入口分层
 
@@ -15,6 +15,13 @@ v1 命令面由 [能力契约](../../assets/development/capability-pack-contract
 `wk` 的 19 个命令只在 `scripts/document_core/wk_dispatcher.py` 注册参数。公共入口和 `runtime/wk.py` 均复用此 parser；`runtime/_core/wk_cli.py` 仅绑定旧入口回调、保留 `args.func` 和描述，不独立定义命令、参数或默认值。
 
 `case_doc`、`work_mode`、`runtime_contract` 等文档和工作流使用的入口保留 KEEP；`document_facts` 只作为模块接口。能力包查询经 `wk packs`；禁止从旧归档 inventory 推导另一套入口或权限。
+
+### 命令与资源归属
+
+- 独立 CLI 只认 `cliEntrypoints` 和 `supportCliEntrypoints`。`python3 scripts/cli_help.py list --json` 生成的 [v1 清单](../../ai/v1-cli-entrypoints.json)用于核对，历史 73 项清单仅作迁移审计。
+- `context-routing.json` 决定路由，[Reference catalog](../reference-catalog.json) 声明读取角色、预算和升级链。先用返回的读取命令查询所需章节。
+- Asset 和 Reference 目录按 [Catalog Schema](../../assets/package/resource-catalog.schema.json) 管理映射和退休记录。查正式 target 的元数据，旧地址由解析接口兼容。
+- `assets/resource-index.json` 是派生索引，`FILE_MANIFEST.sha256` 校验文件完整性。两者都不能反向定义规则。
 
 ### 普通用户入口
 

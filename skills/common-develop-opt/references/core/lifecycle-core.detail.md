@@ -4,7 +4,7 @@
 
 ## 通用生命周期
 
-本文件定义研发阶段协议与阶段推进通用边界；完整阶段顺序只读取 `assets/runtime/runtime-contract.json#canonicalPhases`。
+本文件定义研发阶段协议与阶段推进通用边界；阶段依赖用 `runtime_contract.py phase` 查询，完整顺序由脚本读取 `assets/runtime/runtime-contract.json#canonicalPhases`。
 
 ### 主流程
 

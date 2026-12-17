@@ -10,7 +10,7 @@
 
 通过本包 `scripts/wk.py` 执行生命周期动作，参数以实际 `--help` 为准。
 
-新建先用 `start` 预览，已有任务先用 `begin`；优先消费返回的 actionPlan、Owner、inputs、stopWhen 和 resources。按返回动作继续执行；只有返回内容不足时才定向读取主题文档。已返回上下文时不重复调用 `ai_context` 或读取所有主题。下表只列常用入口，专题命令仍按返回动作或 `wk help` 定向发现。
+新建先用 `start` 预览，已有任务先用 `begin`；只查位置用 `wk status --summary`。优先核对返回的 actionPlan、Owner、inputs、stopConditions 和 resources。按返回动作继续执行；只有返回内容不足时才定向读取主题文档。已返回上下文时不重复调用 `ai_context` 或读取所有主题。下表只列常用入口，专题命令仍按返回动作或 `wk help` 定向发现。
 
 ## 常用命令入口
 
@@ -33,8 +33,8 @@ Git checkpoint、归档、Review 会话、环境、底层生命周期等专题�
 
 ## 按需主题
 
-- 新建：读取 [任务入口](core/request-intake.md)，用 `wk start` 确认分类与范围。
-- 恢复：读取 [长任务恢复](recovery-archive/long-task-core.md)，用 `wk begin` 重新取得当前动作与门禁。
+- 新建：预览后仍不清楚分类或范围时，查[任务入口](core/request-intake.md)。
+- 恢复：接手后仍缺上下文时，查[长任务恢复](recovery-archive/long-task-core.md)。
 - Review 失败：读取 [Review 规则](review-agents/review-core.md)，解决当前 revision 的阻断，再按正式 Review 流程提交。
 
 候选封存服务的结果为派生输入，职责边界见 [候选服务](diagnostics/candidate-service-boundary.md)。

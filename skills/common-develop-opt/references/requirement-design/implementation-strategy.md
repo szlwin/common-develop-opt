@@ -6,7 +6,7 @@
 
 ## 详细规则
 
-本契约用于接口、方法、组件、数据访问和业务规则的实现选型。合法枚举和 `IMPL-DEC-*` 命名空间只读取 `assets/runtime/semantic-contract.json#canonicalTerms/implementationStrategyDecision`；本文解释如何作出可审查的选择。
+本契约用于接口、方法、组件、数据访问和业务规则的实现选型。合法枚举和 `IMPL-DEC-*` 命名空间由脚本读取 `assets/runtime/semantic-contract.json#canonicalTerms/implementationStrategyDecision`；本文解释如何作出可审查的选择。
 
 ## 1. 固定决策顺序
 

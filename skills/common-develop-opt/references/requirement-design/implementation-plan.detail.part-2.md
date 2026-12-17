@@ -111,7 +111,7 @@ ImplementationPlanAgent 完成计划后必须自检：
 
 ### 13.2 Review 与返修循环
 
-状态、结论和 finding 严重级别统一读取 [Runtime Contract](../../assets/runtime/runtime-contract.json)、[计划 Review Schema](../../assets/development/development-task-review.schema.json) 与 [Review Contract](../../assets/review/review-contract.json)。Review 串行执行，当前模式的 Reviewer 顺序由 `task_plan.py status` 返回；专项 Reviewer 只审查被分配的任务。
+通过 `review_contract.py` 查询状态、结论和 finding 严重级别。规则来源为 [Runtime Contract](../../assets/runtime/runtime-contract.json)、[计划 Review Schema](../../assets/development/development-task-review.schema.json) 与 [Review Contract](../../assets/review/review-contract.json)。Review 串行执行，当前模式的 Reviewer 顺序由 `task_plan.py status` 返回；专项 Reviewer 只审查被分配的任务。
 
 - 任一 Reviewer 返回 `NEEDS_CHANGES` 或 `BLOCKED` 时，立即停止后续 Reviewer；
 - ImplementationPlanAgent 必须先按 finding 实际修改任务内容；内容 digest 未变化时 `revise` 拒绝生成空 revision。修改后生成新的 `TP-*` revision；

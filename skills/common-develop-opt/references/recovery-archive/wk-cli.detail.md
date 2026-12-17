@@ -65,7 +65,7 @@ Delivery Readiness 的唯一外部编排入口是 `wk delivery --action plan|ver
 
 `wk.py impact` 输出不是 Task/Evidence/Review authority。其 `incremental_revalidation_plan` 只能通过 `--impact-plan` 收紧 `next --explain`、`reconcile` 或 `close`：只要计划要求 Criterion/Capability 重验，收口动作必须先停止；计划本身不能把任何阶段、Review、Evidence 或 Assertion 变成 PASSED。
 
-Change class 与 Adapter Protocol 读取 `assets/runtime/incremental-validity-contract.json`。`PROCESS_ONLY` 只表示生命周期/存储元数据变化且语义与 production 均未变化；其他变化在缺少可靠项目级 Impact Adapter 时必须扩大到选定 Review Profile 的全部 Criterion。
+Change class 与 Adapter Protocol 由脚本读取 `assets/runtime/incremental-validity-contract.json`。`PROCESS_ONLY` 只表示生命周期/存储元数据变化且语义与 production 均未变化；其他变化在缺少可靠项目级 Impact Adapter 时必须扩大到选定 Review Profile 的全部 Criterion。
 
 项目 Adapter 只输出标准 JSON：`affectedScopes / affectedArtifacts / affectedReviewCriteria / affectedProfiles / affectedTaskIds / affectedTraceIds / affectedAcceptanceIds / requiredCapabilities / confidence` 等通用字段。具体语言、模块图、构建系统、测试框架、数据库和 dependency analyzer 均留在项目侧。
 

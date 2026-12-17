@@ -1,5 +1,15 @@
 # Package Changes
 
+## 0.5.0 DEVELOPMENT
+
+- Separate task intake, resumption and progress queries. Use the current
+  role and revision to select actions and fetch only missing context.
+- Replace instructions to open restricted files with scoped queries.
+  Distinguish a blocked transition from a permitted repair in automatic mode.
+- Exercise the entry, review and delivery rules with Codex in isolated fixtures.
+- Runtime compatibility 1.0 and storage model 6 remain unchanged. CD-P0-01
+  remains a security exception and CD-P2-14 remains deferred.
+
 ## 0.4.0 STABLE
 
 - Show the affected scope, rationale and remaining questions when starting a

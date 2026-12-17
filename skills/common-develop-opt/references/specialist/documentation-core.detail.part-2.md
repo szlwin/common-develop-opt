@@ -99,7 +99,7 @@
 9. 模式变化必须先由 ProjectManagerAgent 执行 `work_mode.py apply`，再重新评估下游计划、revision 和归档门禁。
 10. “页面设计”仅指界面业务字段、操作、状态和交互行为；视觉设计始终不属于本 Skill。
 
-执行命令、组合参数和校验入口只读取 `work-mode-core.md` 与 `assets/runtime/runtime-contract.json#commandInterface.workModes`；本文件不复制第二套命令矩阵。
+执行命令、组合参数和校验入口通过 `wk help` 查询。规则来源为 `work-mode-core.md` 与 `assets/runtime/runtime-contract.json#commandInterface.workModes`；本文件不复制第二套命令矩阵。
 `status --json` 输出当前模式、自动确认策略、跳过阶段、被抑制 Reviewer 和必需非测试证据，供 AI 在分派前解析。细粒度长任务的静态执行规格来自 `task_plan.json`，大需求实施计划来自 `development_task_plan.json`，mutable 运行态来自 `task_events.jsonl` reducer；`work.md` 不复制任务执行状态、命令日志或 Review finding。
 
 

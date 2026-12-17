@@ -115,7 +115,7 @@ task_verify summary
 → 按 EVD/REV ID 懒加载具体对象
 ```
 
-跨会话恢复时，先执行 `wk status`、`wk next --explain`、`wk context` 并读取当前 revision 文档；需要紧凑恢复摘要时，通过 `wk context` 查询 `traceabilitySummary`，不得直接打开 `cache/current_manifest.json`。`current_impact` 只由 `wk next` 间接消费，不作为直接读取输入。需要判断某一条追踪或验收映射时，再执行：
+跨会话按上文的接手规则取得当前动作，缺少阻断原因时才查 `wk next --explain`；需要紧凑恢复摘要时，通过 `wk context` 查询 `traceabilitySummary`，不得直接打开 `cache/current_manifest.json`。`current_impact` 只由 `wk next` 间接消费，不作为直接读取输入。需要判断某一条追踪或验收映射时，再执行：
 
 ```bash
 python3 scripts/wk.py context -g {CURRENT_AGENT} --task-dir {TASK_DIR} --trace-id {TRACE_ID}
@@ -128,7 +128,7 @@ python3 scripts/wk.py context -g {CURRENT_AGENT} --task-dir {TASK_DIR} --accepta
 
 以下规则约束 Agent 的上下文读取，不限制验证器、reducer 或归档脚本为了确定性校验而在进程内扫描 canonical 文件：
 
-| 文件 | 权威/性质 | Agent 默认入口 | 允许的选择器 | 全文读取 |
+| 文件 | 权威/性质 | Agent 默认入口 | 允许的选择器 | 全文读取（运行时 JSON/JSONL 仅限脚本内部） |
 |---|---|---|---|---|
 | `task.json` | canonical 身份与 workflow binding | `wk status --summary`、`wk context` | task/version/target 身份字段 | 仅初始化、校验、审计或用户明确要求 |
 | `cache/current_manifest.json` | DERIVED，可删除重建 | `wk status`、`wk next`、`wk context`；完整诊断用 `task_layout.py view` | `/state`、`/activeRevisions`、`/blockers`、`/traceabilitySummary` | Agent 不得直接打开；仅查询脚本内部可用于缓存诊断 |

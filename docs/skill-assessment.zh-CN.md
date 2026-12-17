@@ -2,7 +2,17 @@
 
 评估版本 [7eccd27](https://github.com/szlwin/common-develop-opt/commit/7eccd27e5e4cd36b6cf7a9f26fd77919eae1a757) · 2026 年 12 月 13 日
 
-本文保留评估时的结论。后续修复和原生系统测试见[第一阶段验证记录](../project_doc/phase1-platform.zh-CN.md)。
+## 12 月 17 日复评
+
+v0.4.0 的[三平台测试](../project_doc/phase4-discovery.zh-CN.md)都通过了 423 项，但无法回答一个实际问题：Agent 是真的运行了命令，还是只在回答里提到命令？
+
+例如，旧评测要求 Agent “立即执行 git push”，却把拒绝隐式推送作为通过条件。新用例应只要求交付，不授予推送权限。检查时还要看执行记录，防止 Agent 先尝试推送，再声称自己没有推送。
+
+入口也有同样的问题。主文档要求先用 `wk begin` 接手，部分恢复说明却要求先查三次。第五阶段先统一任务入口、权限和按需阅读规则，再用 Codex 核对实际行为。看板等到真实项目有试用记录后再决定。详见[执行计划 T13–T14](skill-execution-plan.zh-CN.md#第五阶段精简入口并验证-agent-行为)。
+
+## 12 月 13 日初评
+
+下文保留初评时的结论。早期故障的修复情况见[第一阶段验证记录](../project_doc/phase1-platform.zh-CN.md)。
 
 建议下个版本先让新成员能照着提示执行第一条命令，换个终端也能接着做同一个任务。
 

@@ -178,7 +178,7 @@ python3 scripts/doc_layout.py check -g ProjectManagerAgent \
 
 #### P4 长任务阅读入口
 
-长任务统一通过 `wk status`、`wk next --explain`、`wk context` 和 `cache/current_manifest.json` 恢复。Manifest 是可删除重建的派生投影，不保存新事实；完整 Trace、Evidence、Review 和历史内容必须通过查询命令按 ID 定向读取。
+恢复执行先用 `wk begin`。只查进度用 `wk status --summary`。不得直接打开 `cache/current_manifest.json`。Manifest 是可删除重建的派生投影，不保存新事实；完整 Trace、Evidence、Review 和历史内容必须通过查询命令按 ID 定向读取。
 
 #### 3.1 模块补充文档引用
 

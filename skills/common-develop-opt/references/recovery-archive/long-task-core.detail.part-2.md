@@ -115,14 +115,14 @@ Evidence。
 
 ### 恢复
 
-人类和 AI 统一先执行 `wk status --summary`。若只需判断当前阶段，到此即止；需要合法动作/门禁原因时再执行 `wk next --explain`，需要执行上下文时再执行 `wk context` 并读取当前 revision 文档。只有需要完整诊断时才通过 `task_layout.py view` 查询 Manifest 投影；Agent 不得直接打开 `cache/current_manifest.json`。Manifest 绑定最后 event seq/digest，只是可删除重建的派生投影，不保存新事实；`current_impact.json` 不作为直接恢复输入。
+恢复执行先用 `wk begin`。只询问进度时用 `wk status --summary` 即可。需要合法动作/门禁原因时再执行 `wk next --explain`，需要执行上下文时再执行 `wk context` 并读取当前 revision 文档。只有需要完整诊断时才通过 `task_layout.py view` 查询 Manifest 投影；Agent 不得直接打开 `cache/current_manifest.json`。Manifest 绑定最后 event seq/digest，只是可删除重建的派生投影，不保存新事实；`current_impact.json` 不作为直接恢复输入。
 
 <!-- common-develop-invariant: LIGHTWEIGHT_TEST_ACTIONS_FORBIDDEN -->
 <!-- common-develop-invariant: LIGHTWEIGHT_CLOSE_NON_RETROACTIVE -->
 <!-- common-develop-invariant: LIGHTWEIGHT_ARCHIVE_AFTER_CLOSE_WITH_HISTORY -->
-AI 恢复时先执行 `wk status --summary`；仅在需要下一动作或详细上下文时再执行 `wk next --explain`、`wk context` 或 `long_task.py task-context`。查询只读取 reducer 中的当前任务、当前/最新 attempt、最近失败、开放问题和下一动作；返回摘要路径/freshness，不遍历任务目录。再按需读取 active decisions、当前追踪缺口、最新 StageOutcome 和 handoff；需要细节时按引用读取事实文档、代码或指定 attempt。跨会话切换模式时，状态同步只能以 reducer 当前结果为输入，不能依据陈旧 cache、摘要或聊天记忆重建状态映射；`sync-work-mode`、`reopen-phase`、`advance-phase`、`finalize-phase`、风险同步、Request Intake 重分类和 Review 写入等生命周期写操作同样必须先读取 reducer authority，再追加事件，禁止以 cache 推断 iteration、phase 或门禁状态。轻量模式保持开启期间，已记录为 `SKIPPED`/`NOT_APPLICABLE` 的 Review、TDD、TestDesign 和 Testing 阶段不可执行；即使用户明确要求测试、TDD 或 Review 也不得恢复，必须先关闭轻量模式，再通过 `reopen-phase` 从满足前置依赖的合法阶段边界开始。轻量模式关闭后，未重开的阶段继续保持历史豁免。
+需要更详细的任务上下文时可用 `long_task.py task-context`。摘要查询只读取 reducer 中的当前任务、当前/最新 attempt、最近失败、开放问题和下一动作；返回摘要路径/freshness，不遍历任务目录。再按需读取 active decisions、当前追踪缺口、最新 StageOutcome 和 handoff；需要细节时按引用读取事实文档、代码或指定 attempt。跨会话切换模式时，状态同步只能以 reducer 当前结果为输入，不能依据陈旧 cache、摘要或聊天记忆重建状态映射；`sync-work-mode`、`reopen-phase`、`advance-phase`、`finalize-phase`、风险同步、Request Intake 重分类和 Review 写入等生命周期写操作同样必须先读取 reducer authority，再追加事件，禁止以 cache 推断 iteration、phase 或门禁状态。轻量模式保持开启期间，已记录为 `SKIPPED`/`NOT_APPLICABLE` 的 Review、TDD、TestDesign 和 Testing 阶段不可执行；即使用户明确要求测试、TDD 或 Review 也不得恢复，必须先关闭轻量模式，再通过 `reopen-phase` 从满足前置依赖的合法阶段边界开始。轻量模式关闭后，未重开的阶段继续保持历史豁免。
 
-恢复后先验证状态文件，再执行 `next_action`；不得凭聊天记忆猜测上次进度。
+恢复后先通过查询核对当前状态和权限，再执行获准动作；不得凭聊天记忆猜测上次进度。
 
 
 ### 完成条件
