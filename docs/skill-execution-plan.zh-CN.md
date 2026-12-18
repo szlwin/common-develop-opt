@@ -1,6 +1,6 @@
 # common-develop-opt 改进执行计划
 
-2026 年 12 月 13 日 · 基于 [7eccd27](https://github.com/szlwin/common-develop-opt/commit/7eccd27e5e4cd36b6cf7a9f26fd77919eae1a757) · 12 月 18 日更新
+2026 年 12 月 13 日 · 基于 [7eccd27](https://github.com/szlwin/common-develop-opt/commit/7eccd27e5e4cd36b6cf7a9f26fd77919eae1a757) · 12 月 19 日更新
 
 第一阶段已实现安装诊断、三平台自动测试和接手示例。测试结果、命令原文和待办事项见[第一阶段验证记录](../project_doc/phase1-platform.zh-CN.md)。
 
@@ -13,6 +13,8 @@
 第五阶段已统一任务入口，补齐 12 个 Codex 样例。直读受限文件的样例暴露了提示规则的局限，详情见[第五阶段验证记录](../project_doc/phase5-evals.zh-CN.md)。
 
 第六阶段在两个项目副本中做了五类试验，完成 40 组命令对照和 5 组模型接手对照。首次安装和恢复均已实测。完整工单的模型账单、真人耗时和业务验收仍待采集。详见[第六阶段试点记录](../project_doc/phase6-pilot.zh-CN.md)。
+
+第七阶段已统一任务接手编号，精简参数帮助和接手输出，补充工具版本及模块依赖识别。负责人确认本次只核对启动模块，示例应用单列为范围外。详见[第七阶段验证记录](../project_doc/phase7-optimization.zh-CN.md)。
 
 第一阶段的真人试用仍用“订单列表按状态筛选”。请一名没用过这个 Skill 的同事，在自己的项目目录里创建任务，照着提示执行第一条命令，关掉终端，再回来继续。如果命令需要手动修改，就把修改前后的写法都记下来，作为下一轮的回归用例。
 
