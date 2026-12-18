@@ -106,6 +106,9 @@ def build_parser(
     mode = env.add_mutually_exclusive_group()
     mode.add_argument("--check", action="store_true")
     mode.add_argument("--discover", action="store_true", help="inspect project files for build/test hints without running them")
+    env.add_argument("--changed-module", help="with --discover, trace possible consumers of a Maven module by relative directory")
+    env.add_argument("--exclude-module", action="append", default=[],
+                     help="with --changed-module, list an out-of-scope consumer separately (repeatable)")
     env.add_argument("--impact-adapter-result", default="")
     env.add_argument("--json", action="store_true")
     context = sub.add_parser("context"); _common(context, True); context.add_argument("--task-id", default=""); query = context.add_mutually_exclusive_group(); query.add_argument("--trace-id", default=""); query.add_argument("--acceptance-id", default=""); context.add_argument("--json", action="store_true")

@@ -73,12 +73,13 @@ def execution_package(task_dir: Path, *, agent: str, phase: str,
         context = cached["payload"]
         cache_status = "HIT"
     else:
-        before = source_digests(task_dir)
+        # A read-only miss or unbound revision cannot populate the cache.
+        before = source_digests(task_dir) if write_cache and revision else None
         context = stable_context(task_dir, state, agent)
         cache_status = "MISS" if revision else "UNBOUND"
-        if write_cache and revision and before == source_digests(task_dir):
+        if before is not None and before == source_digests(task_dir):
             try:
-                cache_save(task_dir, revision, profile, context)
+                cache_save(task_dir, revision, profile, context, digests=before)
             except OSError:
                 # A disposable cache cannot undo a successful canonical action.
                 cache_status = "WRITE_UNAVAILABLE"

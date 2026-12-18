@@ -62,11 +62,12 @@ def load(task_dir: Path, revision: str, profile: str) -> dict[str, Any] | None:
         return None
 
 
-def save(task_dir: Path, revision: str, profile: str, payload: dict[str, Any]) -> Path:
+def save(task_dir: Path, revision: str, profile: str, payload: dict[str, Any],
+         *, digests: dict[str, str] | None = None) -> Path:
     if not revision or set(payload) - ALLOWED_FIELDS:
         raise ValueError("context cache requires a concrete revision and stable context fields only")
     path = cache_path(task_dir, revision, profile)
-    value = {"revision": revision, "profile": profile, "sourceDigests": source_digests(task_dir),
+    value = {"revision": revision, "profile": profile, "sourceDigests": digests if digests is not None else source_digests(task_dir),
              "generatedAt": datetime.now(timezone.utc).isoformat(), "expiresOnChange": True,
              "payload": payload, "payloadDigest": _digest(payload)}
     atomic_write_text(path, json.dumps(value, ensure_ascii=False, sort_keys=True, indent=2) + "\n")

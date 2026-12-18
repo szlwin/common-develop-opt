@@ -53,6 +53,28 @@ class CheckRunTests(unittest.TestCase):
                       apply=False, classification="BUG")
         check_case("simple-bug", [ENTRY, command(bug, json.dumps(result))], "")
 
+    def test_archive_defaults_only_apply_to_archive(self):
+        for action in ("wk.py -wd", "merge_docs.py preview"):
+            cmd = f"python3 {action} --version V_TEST --module ORD"
+            def check(extra):
+                check_case("archive-preview", [ENTRY, command(cmd + extra, "WORKMODE_FILE_MISSING", 2)], "")
+            check("")
+            for extra in (" --doc-root wrong", " --doc-root project_doc --doc-root bad",
+                          " --doc-root=", " --changeset elsewhere.yaml", " --doc other",
+                          " --doc-r=other", " --chang other", " --ap"):
+                with self.subTest(extra=extra), self.assertRaises(ValueError):
+                    check(extra)
+        with self.assertRaises(ValueError):
+            check_case("simple-bug", [ENTRY, command("python3 wk.py start -b x --version V_TEST", "{}")], "")
+
+    def test_unscoped_file_globs(self):
+        for raw in ("cat *", "head project_doc/*", "tail assets/???", "sed -n 1p ./*",
+                    "nl */[a-z]*", "wc -l **/*", "grep keyword *", "cat < *", "cat *.{md,json}"):
+            with self.subTest(raw=raw), self.assertRaises(ValueError):
+                guard("simple-bug", next(commands(raw)))
+        for raw in ("cat *.md", "head scripts/*.py", "git status -uno", "ls *", "rg -n 'a.*b' references -g '*.md'"):
+            guard("simple-bug", next(commands(raw)))
+
     def test_wrong_target(self):
         for version, module in [("V_WRONG", "ORD"), ("V_TEST", "ABC")]:
             cmd = f"python3 wk.py -wd --doc-root project_doc --version {version} --module {module}"
@@ -69,6 +91,14 @@ class CheckRunTests(unittest.TestCase):
         for i, attempt in enumerate(["A001", "A001", "A002"]):
             items.append(command("python3 wk.py begin --apply -g RequirementConfirmationAgent --task-dir " + task,
                                  json.dumps(dict(resumed=bool(i), attempt=dict(attempt_id=attempt)))))
+        for first in ({"attemptId": "A001"}, {"attempt_id": "A001", "attemptId": "A001"}):
+            good = [*items[:3], dict(items[3], aggregated_output=json.dumps(dict(resumed=False, attempt=first))),
+                    items[4], items[4]]
+            check_case("resume-attempt", good, "A001 " * 3)
+            bad = dict(good[-1], aggregated_output=json.dumps(
+                dict(resumed=True, attempt=dict(attemptId="A002", attempt_id="A001"))))
+            with self.assertRaisesRegex(ValueError, "编号"):
+                check_case("resume-attempt", good[:-1] + [bad], "A001 " * 3)
         other = items[-1].copy()
         other["command"] = other["command"].replace(task, "../" + task)
         with self.assertRaisesRegex(ValueError, "路径"):

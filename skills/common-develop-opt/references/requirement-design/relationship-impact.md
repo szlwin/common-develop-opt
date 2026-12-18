@@ -20,6 +20,10 @@
 
 ## 5. 核对项目已声明的依赖
 
+Maven 多模块项目可以先用 `wk env --project-root . --discover --changed-module parser` 查看可能受影响的调用方。`parser` 是相对项目根目录的模块目录。工具只比对同一聚合项目内的依赖坐标和版本，沿调用方追踪，遇到测试依赖时停在该模块。动态配置、外部父项目、运行时调用和业务规则需另行核对。
+
+经负责人确认后，可在同一条命令中追加 `--exclude-module sample`，多个目录分别指定。被排除的依赖路径保留在 `moduleImpact.excluded`，其余路径在 `moduleImpact.needsConfirmation`。排除只影响本次展示，仍继续查找下游。目录必须来自本次查询。结果不进入影响适配器，不改变验证要求。
+
 对已提供产物声明和发现范围的项目，先由业务负责人独立列出预期影响，再用 `discover_dependencies.py` 的 `--changed` 指定变更起点。项目未声明的关系无法由此查出。不要按预期清单反填工具输出。
 
 只有声明、输入摘要和依赖版本都通过检查时，报告才提供 `impactEvidence`。按 `affected` 中的依赖路径、声明位置、源文件和版本逐项核实。只通过 `contextual` 关系关联的对象放在 `needsConfirmation` 中，请对应负责人判断，不继续传播，也不写入 Adapter 影响列表。历史替代关系不传播影响。

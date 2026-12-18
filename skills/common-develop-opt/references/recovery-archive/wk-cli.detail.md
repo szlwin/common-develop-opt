@@ -16,6 +16,7 @@ python3 scripts/wk.py help -g ProjectManagerAgent --json
 python3 scripts/wk.py help -g ProjectManagerAgent --category mode
 python3 scripts/wk.py help -g ProjectManagerAgent --flag=-ar --json
 python3 scripts/wk.py help -g ProjectManagerAgent --flag=-gp --json
+python3 scripts/wk.py help --script wk --command start
 python3 scripts/wk.py help -g ProjectManagerAgent --script long_task --json
 python3 scripts/wk.py help -g ProjectManagerAgent --script long_task --command advance-phase --json
 ```
@@ -44,6 +45,7 @@ JSON 至少返回 script、command、description、usage、arguments、Agent 默
 ## 统一编排
 
 - `wk.py start`：默认预览；`--apply` 后依次分类请求、校验工作模式、初始化任务、绑定 Request Intake 并完成验证。
+- `wk.py begin --apply` 供已获授权的负责人启动或恢复。两次都读 `attempt.attemptId`，兼容字段 `attempt.attempt_id` 与它相同。`resumed` 表示是否复用了已有尝试。多个候选时核对 `taskChoices`，再传 `--task-id`，无需重复查询。
 - `wk.py status --summary`：只读取 reducer，一次返回 phase、round、attempt、nextAgent 和 nextAction；只判断当前进度时使用此入口。
 - `wk.py status`：需要诊断时读取当前 Task State、Request Intake、开放问题、authority consistency、health 和验证结果。
 - `wk.py doctor`：默认只读聚合检查版本目录、work.md 模式、任务事件账本与运行时、Request Intake、current manifest、归档清单和版本级模式事件。`wk.py doctor --fix` 只预览安全修复注册表中的幂等修复，不写入任何文件；只有显式使用 `--fix --apply` 才会执行修复，且仅允许 `ProjectManagerAgent` 调用已登记的 `sync-work-mode` 与 `task_layout sync`。每个修复后都会重新检查 canonical 状态，部分成功返回 `PARTIAL`；未登记的建议（包括阶段重开/跳过、重试策略、归档和 Git push）只提示人工处理，绝不自动执行。
@@ -52,7 +54,7 @@ JSON 至少返回 script、command、description、usage、arguments、Agent 默
 - `wk.py reconcile`：读取 reducer、Artifact、Attempt、Review、Evidence、Issue、Trace 和 StageOutcome，判断当前事实属于执行、发布、Review、收口、推进或阻塞；默认只预览，`--apply` 只允许执行唯一且确定性的 process-only 修复。
 - `wk.py close`：默认预览当前阶段是否满足 `CLOSURE_ONLY`；`--apply` 仍调用既有 `finalize-phase` 硬门禁，不复制或降低 Gate。
 - `wk.py impact`：基于 exact revision、通用 change class、changed scope/path 和可选项目 Adapter 生成 `DERIVED` 的最小重验计划。核心只认识 Review Profile/Criterion 与 capability 名称；没有 Adapter 或置信度不足时按 `CONSERVATIVE_FULL_PROFILE` fail-closed。
-- `wk.py env`：只投影现有 `project_env.md / harness_env.md` 中声明的抽象 capability，不猜测项目技术栈。
+- `wk.py env`：默认只列出项目声明。加 `--discover` 可查询[工具版本和命令建议](../testing/test-environment.md)，加 `--changed-module` 可核对 [Maven 下游模块](../requirement-design/relationship-impact.md)。
 - `wk.py context`：直接读取 reducer 派生的当前任务上下文；`cache/current_manifest.json` 只作为可重建读取优化，不成为 authority。
 - 长任务的静态执行规格保存在 `task_plan.json`；大需求或显式 `wk -tp/--task-plan` 的实施计划保存在 `development_task_plan.json`。两者使用不同 schema，均只保留当前计划，历史由 `task_events.jsonl`、Review 和 Evidence 引用审计。
 - `wk.py help`：按请求、工作模式、辅助动作、编排命令或单个参数返回紧凑目录。

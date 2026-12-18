@@ -16,7 +16,7 @@ def task_choices(tasks, phase):
 
 
 def missing_selector(choices, *, action="begin"):
-    message = ("请从 wk status 的当前阶段任务中核对任务编号和负责人，再用 --task-id 指定。"
+    message = ("请从本次返回的任务中核对编号和负责人，用 --task-id 指定。仅在任务已变化时再查 wk status。"
                "如有疑问，请 ProjectManagerAgent 核对任务计划。" if choices else
                "当前阶段没有可用的任务编号。请 ProjectManagerAgent 核对并补齐本阶段的任务计划，"
                "再用 wk status 查看任务编号和负责人。")
@@ -102,7 +102,7 @@ def daily_summary(result: dict[str, Any], args) -> str:
         lines.extend(["请 ProjectManagerAgent 核对本次操作和计划摘要，再推进一步。", result["progressCommand"]])
     elif (reason == "ACTIVE_ATTEMPT" or result.get("attempt")) and owner:
         if "resumed" in result:
-            lines.append(("已恢复 " if result["resumed"] else "已启动 ") + result["taskId"])
+            lines.append(("已恢复 " if result["resumed"] else "已启动 ") + result["taskId"] + "  尝试编号  " + result["attempt"]["attemptId"])
         if action == "finish" and "validationResults" in result:
             lines.append("当前尝试仍在进行。请负责人核对验证结果并完成本次任务，再由 ProjectManagerAgent 用 wk progress 查看进度。")
         else:

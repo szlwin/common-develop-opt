@@ -166,3 +166,129 @@ class ProjectDiscoveryTests(unittest.TestCase):
                 self.assertEqual("PARTIAL", report["status"])
                 self.assertIn("settings.gradle.kts", str(report["unknowns"]))
                 self.assertFalse(any("gradle" in s["command"] for s in report["suggestions"]))
+
+    def test_tool_requirements_are_not_compiler_targets_or_installed_versions(self):
+        self.put("pom.xml", """<project xmlns="http://maven.apache.org/POM/4.0.0">
+            <artifactId>service</artifactId><properties><maven.version>3.9.15</maven.version>
+            <maven.compiler.release>8</maven.compiler.release></properties>
+            <build><plugins><plugin><artifactId>maven-enforcer-plugin</artifactId>
+            <executions><execution><goals><goal>enforce</goal></goals><configuration><rules>
+            <requireMavenVersion><version>[${maven.version},)</version></requireMavenVersion>
+            <requireJavaVersion><version>[17,)</version></requireJavaVersion>
+            </rules></configuration></execution></executions></plugin></plugins></build></project>""")
+        self.put("web/package.json", json.dumps({"engines": {"node": ">=20.19 || >=22.12"},
+                 "packageManager": "pnpm@10.0.0", "scripts": {"build": "touch SECRET"}}))
+        report = self.cli("--discover", "--json")
+        self.assertEqual({("Maven", "[3.9.15,)", "pom.xml"), ("JDK", "[17,)", "pom.xml"),
+                          ("Node.js", ">=20.19 || >=22.12", "web/package.json")},
+                         {(r["tool"], r["version"], r["source"]) for r in report["toolRequirements"]})
+        coverage = {r["source"]: r for r in report["commandCoverage"]}
+        self.assertEqual("INFERRED", coverage["pom.xml"]["test"])
+        self.assertEqual("DECLARED", coverage["web/package.json"]["build"])
+        self.assertEqual("NOT_FOUND", coverage["web/package.json"]["test"])
+        self.assertEqual("PARTIAL", report["status"])
+        human = self.cli("--discover")
+        for word in ("[3.9.15,)", "JDK", "Node.js", "未发现自动化测试"):
+            self.assertIn(word, human)
+        self.assertNotIn("SECRET", human)
+        self.assertFalse((self.root / "web/SECRET").exists())
+
+    def test_dynamic_versions_and_placeholder_tests_remain_unknown(self):
+        self.put("pom.xml", """<project><artifactId>x</artifactId>
+            <properties><java.version>8</java.version></properties>
+            <build><plugins><plugin><artifactId>maven-enforcer-plugin</artifactId>
+            <configuration><rules><requireJavaVersion><version>[${missing},)</version>
+            </requireJavaVersion></rules></configuration></plugin></plugins></build></project>""")
+        self.put("package.json", json.dumps({"engines": {"node": "$(echo SECRET)"},
+                 "scripts": {"build": "vite build", "test": 'echo "Error: no test specified" && exit 1'}}))
+        report = self.inspect()
+        self.assertEqual([], report["toolRequirements"])
+        self.assertNotIn("SECRET", str(report))
+        self.assertNotIn("npm run test", str(report))
+        self.assertIn("JDK", str(report["unknowns"]))
+        self.assertIn("Node.js", str(report["unknowns"]))
+
+    def reactor(self):
+        modules = ("parser", "api", "client", "unrelated", "tests", "other")
+        self.put("pom.xml", """<project><groupId>sample</groupId><artifactId>service</artifactId>
+            <version>1</version><packaging>pom</packaging><properties><revision.local>1</revision.local></properties>
+            <dependencyManagement><dependencies><dependency><groupId>sample</groupId>
+            <artifactId>parser</artifactId><version>${revision.local}</version></dependency>
+            </dependencies></dependencyManagement><modules>""" +
+            "".join(f"<module>{name}</module>" for name in modules) + "</modules></project>")
+        for name in modules:
+            dep = {"api": "parser", "client": "api", "other": "parser", "tests": "parser",
+                   "unrelated": "tests"}.get(name)
+            group = "external" if name == "other" else "sample"
+            version = "" if name == "api" else "<version>1</version>"
+            scope = "<scope>test</scope>" if name == "tests" else ""
+            self.put(f"{name}/pom.xml", f"""<project><parent><groupId>sample</groupId>
+                <artifactId>service</artifactId><version>1</version></parent><artifactId>{name}</artifactId>
+                <dependencies>""" + (f"""<dependency><groupId>{group}</groupId><artifactId>{dep}</artifactId>
+                {version}{scope}</dependency>""" if dep else "") + "</dependencies></project>")
+
+    def test_only_declared_reactor_consumers_are_suggested(self):
+        self.reactor()
+        report = self.cli("--discover", "--changed-module", "parser", "--json")
+        paths = {row["module"]: row["path"] for row in report["moduleImpact"]["needsConfirmation"]}
+        self.assertEqual({"api": ["parser", "api"], "client": ["parser", "api", "client"],
+                          "tests": ["parser", "tests"]}, paths)
+        self.assertEqual("DERIVED_NO_GATE", report["authority"])
+        self.assertNotIn("impactEvidence", report)
+        self.assertTrue(report["requiresConfirmation"])
+        self.assertIn("parser → api → client", self.cli("--discover", "--changed-module", "parser"))
+        self.assertNotIn("moduleImpact", self.inspect())
+
+    def test_ambiguous_missing_or_incompatible_modules_do_not_grant_scope(self):
+        self.reactor()
+        bad = self.cli("--discover", "--changed-module", "../parser", "--json", rc=2)
+        self.assertEqual("UNKNOWN", bad["status"])
+        self.assertFalse(bad.get("moduleImpact"))
+        self.put("other/pom.xml", "<project><groupId>sample</groupId><artifactId>parser</artifactId>"
+                 "<version>1</version></project>")
+        report = self.cli("--discover", "--changed-module", "parser", "--json")
+        self.assertEqual("PARTIAL", report["status"])
+        self.assertFalse(report["moduleImpact"]["needsConfirmation"])
+        self.put("other/pom.xml", "<project><groupId>sample</groupId><artifactId>parser</artifactId>"
+                 "<version>2</version></project>")
+        report = self.cli("--discover", "--changed-module", "other", "--json")
+        self.assertFalse(report["moduleImpact"]["needsConfirmation"])
+
+    def test_business_scope_retains_excluded_technical_paths(self):
+        self.reactor()
+        self.put("sample/pom.xml", """<project><groupId>sample</groupId><artifactId>sample-app</artifactId>
+            <version>1</version><dependencies><dependency><groupId>sample</groupId><artifactId>parser</artifactId>
+            <version>1</version></dependency></dependencies></project>""")
+        pom = self.root / "pom.xml"
+        pom.write_text(pom.read_text(encoding="utf-8").replace("</modules>", "<module>sample</module></modules>"),
+                       encoding="utf-8")
+        args = ["--discover", "--changed-module", "parser"]
+        before = self.cli(*args, "--json")
+        self.assertIn("sample", {r["module"] for r in before["moduleImpact"]["needsConfirmation"]})
+        report = self.cli(*args, "--exclude-module", "sample", "--exclude-module", "api", "--json")
+        impact = report["moduleImpact"]
+        self.assertEqual({"sample", "api"}, {r["module"] for r in impact["excluded"]})
+        self.assertEqual({"client": ["parser", "api", "client"], "tests": ["parser", "tests"]},
+                         {r["module"]: r["path"] for r in impact["needsConfirmation"]})
+        self.assertEqual(before["suggestions"], report["suggestions"])
+        for bad in ("parser", "typo", "../sample"):
+            invalid = self.cli(*args, "--exclude-module", bad, "--json", rc=2)
+            self.assertEqual("UNKNOWN", invalid["status"])
+            self.assertNotIn("moduleImpact", invalid)
+
+    def test_node_version_files_are_hints_and_do_not_create_commands(self):
+        self.put(".nvmrc", "v20.12.1\n")
+        self.put("web/.node-version", "22\n")
+        report = self.inspect()
+        self.assertEqual({"v20.12.1", "22"}, {r["version"] for r in report["toolRequirements"]})
+        self.assertEqual("UNKNOWN", report["status"])
+        self.assertFalse(report["suggestions"])
+
+    def test_managed_test_scope_stops_at_direct_consumer(self):
+        self.reactor()
+        pom = self.root / "pom.xml"
+        pom.write_text(pom.read_text(encoding="utf-8").replace("</dependency>", "<scope>test</scope></dependency>"),
+                       encoding="utf-8")
+        report = self.cli("--discover", "--changed-module", "parser", "--json")
+        self.assertEqual({"api": "test", "tests": "test"},
+                         {r["module"]: r["scope"] for r in report["moduleImpact"]["needsConfirmation"]})

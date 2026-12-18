@@ -20,9 +20,10 @@ description: 用于新功能开发、缺陷修复和多 Agent 研发协作，覆
 `wk` 指安装包的 `scripts/wk.py`。从项目目录调用时使用已配置的 Python 和脚本绝对路径。不要假定项目内有 `scripts/`。
 
 - **新建任务**　先用 `wk start` 预览分类、风险和范围。缺少确认时先补齐，不直接编码。
-- **恢复任务或普通执行**　先用 `wk begin` 取得当前动作。已获授权的 Owner 用 `wk begin --apply` 接手已有尝试，核对返回的编号，不重复建任务、登记证据或运行一组查询。
+- **恢复任务或普通执行**　先用 `wk begin` 取得当前动作。已确认任务与权限的 Owner 可直接用 `wk begin --apply` 启动或恢复，核对 `attempt.attemptId`。有多个候选时从返回的 `taskChoices` 选编号，不重复建任务、登记证据或查询。
 - **只问进度**　用 `wk status --summary`。需要阻断原因才查 `wk next --explain`，缺少具体事实才查 `wk context`。
-- **查参数**　在包目录运行 `python3 scripts/wk.py help --script wk --command begin --json`。帮助只查询参数，不执行动作。
+- **查参数**　在包目录运行 `python3 scripts/wk.py help --script wk --command begin`。需要完整默认值和权限查询才加 `--json`。帮助不执行动作。
+- **查看 Git 改动**　先用 `git status --short --untracked-files=normal`，保留范围外提示。核实范围或提交前用 `git status --short --untracked-files=all` 展开所有目录，逐项检查。
 - **审查失败、迁移或维护诊断**　先核对当前动作，再按提示定向查询。缺少上下文时用 `python3 scripts/ai_context.py resolve`。
 
 ## 接手任务与停止条件

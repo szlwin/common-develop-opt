@@ -184,14 +184,15 @@ def _command_conflicts(root, capabilities, suggestions):
                    "reason": "项目声明和建议不同，请维护者确认"}
 
 
-def discover_commands(project_root: Path, *, version: str = "") -> dict[str, Any]:
+def discover_commands(project_root: Path, *, version: str = "", changed_module: str | None = None,
+                      excluded=()) -> dict[str, Any]:
     """Compare opt-in observations with declarations without merging the two."""
     from runtime.project_discovery import MAX_BYTES, observe
 
     root = project_root.resolve(strict=True)
     if not root.is_dir() or (version and (version in (".", "..") or "/" in version or "\\" in version or ":" in version)):
         raise ProjectEnvironmentError("项目目录或版本无效")
-    report = observe(root)
+    report = observe(root, changed_module=changed_module, excluded=excluded)
     report["projectRoot"] = str(root)
     paths = []
     conflicts = report["conflicts"]
@@ -215,6 +216,7 @@ def discover_commands(project_root: Path, *, version: str = "") -> dict[str, Any
                               "capability": key, "sources": [s["path"] for s in projection["sources"] if s["structured"]]})
         conflicts.extend(_command_conflicts(root, projection["capabilities"], report["suggestions"]))
     report["status"] = ("BLOCKED" if report["conflicts"] else "UNKNOWN" if not report["suggestions"]
+                        or (changed_module is not None and "moduleImpact" not in report)
                         else "PARTIAL" if report["unknowns"] else "PASSED")
     return report
 

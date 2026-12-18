@@ -7,12 +7,14 @@ from pathlib import Path
 import re
 from xml.etree import ElementTree
 
+from runtime import maven_discovery
+
 SKIP = {"node_modules", "vendor", "target", "build", "dist", "venv", "__pycache__", "out"}
 LOCKS = {"package-lock.json": "npm", "pnpm-lock.yaml": "pnpm", "yarn.lock": "yarn"}
 SETTINGS = {"settings.gradle", "settings.gradle.kts"}
 BUILDS = {"build.gradle", "build.gradle.kts"}
 FILES = SETTINGS | BUILDS | LOCKS.keys() | {
-    "pom.xml", "package.json", "go.mod", "pytest.ini", "pyproject.toml",
+    "pom.xml", "package.json", ".nvmrc", ".node-version", "go.mod", "pytest.ini", "pyproject.toml",
     "mvnw", "mvnw.cmd", "gradlew", "gradlew.bat",
 }
 MAX_BYTES = 512 * 1024
@@ -77,12 +79,15 @@ def _launcher(folder, name, paths):
     return "./" + wrapper if folder / wrapper in paths else name
 
 
-def _maven(path, text, paths, add, unknown):
+def _maven(path, text, paths, add, unknown, declare, modules_by_path):
     if "<!DOCTYPE" in text or "<!ENTITY" in text:
         raise ValueError("不解析 XML 实体")
     project = ElementTree.fromstring(text)
     if project.tag.split("}")[-1] != "project" or not project.findtext("{*}artifactId"):
         raise ValueError("缺少 Maven 项目标识")
+    maven_discovery.requirements(project, declare)
+    if modules_by_path is not None:
+        modules_by_path[path] = maven_discovery.module(project)
     modules = project.findall("{*}modules/{*}module")
     for item in modules:
         raw = (item.text or "").strip()
@@ -138,11 +143,14 @@ def _gradle(path, text, paths, add, unknown):
                     cwd=path.parent, moduleSource=path)
 
 
-def _frontend(path, text, paths, add, conflict):
+def _frontend(path, text, paths, add, conflict, declare, unknown):
     from diagnostic_io import _object
     data = json.loads(text, object_pairs_hook=_object)
     if not isinstance(data, dict):
         raise ValueError("package.json 必须是对象")
+    engines = data.get("engines")
+    if isinstance(engines, dict) and "node" in engines:
+        declare("Node.js", engines["node"], "engines.node")
     folder = path.parent
     managers = {folder / name: tool for name, tool in LOCKS.items() if folder / name in paths}
     if "packageManager" in data:
@@ -161,16 +169,21 @@ def _frontend(path, text, paths, add, conflict):
         if isinstance(data.get(section), dict):
             deps.update(data[section])
     frameworks = [n for n in ("React", "TypeScript", "Vue") if n.lower() in deps]
-    found = False
+    found = set()
     for key, value in sorted(data["scripts"].items()):
         match = re.fullmatch(r"(build|test)(?::[\w-]+)*", key)
         if not match or not isinstance(value, str) or not value.strip():
             continue
+        if match[1] == "test" and re.fullmatch(
+                r"""echo\s+['"]Error: no test specified['"]\s*&&\s*exit\s+1""", value.strip(), re.I):
+            continue
         add(path, match[1], f"{manager} run {key}", "scripts." + key, frameworks=frameworks,
             managerSource=next(iter(managers), None))
-        found = True
+        found.add(match[1])
     if not found:
         raise ValueError("未声明可识别的 build 或 test 脚本")
+    if "test" not in found:
+        unknown(path, "未发现自动化测试脚本，构建成功不能代替测试")
 
 
 def _dialects(text):
@@ -182,10 +195,22 @@ def _dialects(text):
             yield name
 
 
-def observe(root):
+def _coverage(suggestions):
+    rows = {}
+    for hint in suggestions:
+        source = hint["source"]
+        row = rows.setdefault(source, {"source": source, "cwd": hint["cwd"],
+                                       "build": "NOT_FOUND", "test": "NOT_FOUND"})
+        row[hint["kind"]] = "DECLARED" if hint["selector"].startswith("scripts.") else "INFERRED"
+    return list(rows.values())
+
+
+def observe(root, *, changed_module=None, excluded=()):
     unknowns, conflicts, suggestions, databases = [], [], [], []
     paths = _inventory(root, unknowns)
     parents = {}
+    requirements = []
+    modules = {} if changed_module is not None else None
 
     def unknown(path, reason):
         unknowns.append({"source": _relative(root, path), "reason": reason})
@@ -199,6 +224,15 @@ def observe(root):
         row.update({k: _relative(root, v) if isinstance(v, Path) else v for k, v in extra.items()})
         suggestions.append(row)
 
+    def declare(tool, value, selector):
+        # Do not echo dynamic expressions, scripts or arbitrary project properties.
+        if (not isinstance(value, str) or not re.fullmatch(r"[0-9vVxX.*~^<>=|,()\[\] +_-]{1,160}", value)
+                or not re.search(r"\d", value)):
+            unknown(path, f"{tool} 版本声明无法静态确认")
+            return
+        requirements.append({"tool": tool, "version": value, "source": _relative(root, path),
+                             "selector": selector})
+
     for path in sorted(paths):
         name = path.name
         if name in LOCKS or name in BUILDS or name.startswith(("mvnw", "gradlew")):
@@ -206,12 +240,14 @@ def observe(root):
         try:
             text = _read(path)
             if name == "pom.xml":
-                for child in _maven(path, text, paths, add, unknown):
+                for child in _maven(path, text, paths, add, unknown, declare, modules):
                     parents[_relative(root, child)] = _relative(root, path)
             elif name in SETTINGS:
                 _gradle(path, text, paths, add, unknown)
             elif name == "package.json":
-                _frontend(path, text, paths, add, conflict)
+                _frontend(path, text, paths, add, conflict, declare, unknown)
+            elif name in {".nvmrc", ".node-version"}:
+                declare("Node.js", text.strip(), name)
             elif name == "go.mod":
                 if not re.search(r"(?m)^\s*module[ \t]+\S+", text):
                     raise ValueError("缺少 module 声明")
@@ -239,5 +275,12 @@ def observe(root):
             row["moduleSource"] = parents[row["source"]]
     if not suggestions and not unknowns and not conflicts:
         unknown(root, "未找到可识别的构建或测试声明")
-    return {"authority": "DERIVED_NO_GATE", "readOnly": True, "requiresConfirmation": True,
+    extra = {}
+    if modules is not None:
+        candidates = maven_discovery.impact({_relative(root, p): v for p, v in modules.items()},
+                                            parents, changed_module, unknowns, excluded)
+        if candidates is not None:
+            extra["moduleImpact"] = candidates
+    return {**extra, "toolRequirements": requirements, "commandCoverage": _coverage(suggestions),
+            "authority": "DERIVED_NO_GATE", "readOnly": True, "requiresConfirmation": True,
             "suggestions": suggestions, "databases": databases, "unknowns": unknowns, "conflicts": conflicts}

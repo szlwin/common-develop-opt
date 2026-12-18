@@ -328,6 +328,33 @@ def catalog_for_script(script: str, command: str = "") -> dict[str, Any]:
     return parser_catalog(parser, script_path=path, command=command, module=module)
 
 
+def brief_help(catalog: dict[str, Any]) -> str:
+    """Render parser facts without repeating usage or the global role list."""
+    lines = [f"{catalog['script']} {catalog.get('command') or ''}".strip()]
+    for entry in catalog.get("commands", []):
+        lines.append(f"  {entry['id']}  {entry['description']}".rstrip())
+    for arg in catalog["arguments"]:
+        label = ", ".join(arg["flags"]) or arg["name"]
+        parts = [label]
+        if arg.get("nargs") != 0:
+            choices = arg.get("choices")
+            if arg["name"] == "agent":
+                parts.append("角色")
+            elif choices:
+                parts.append("|".join(map(str, choices)))
+            else:
+                parts.append("<" + arg["name"] + ">")
+        if arg["required"]:
+            parts.append("必填")
+        if arg["action"] == "_AppendAction":
+            parts.append("可重复")
+        lines.append("  " + "  ".join(parts))
+    if catalog.get("agentDefault"):
+        lines.append("默认角色  " + catalog["agentDefault"])
+    lines.append("完整参数、默认值和权限查询请加 --json。")
+    return "\n".join(lines)
+
+
 def _help_environment() -> dict[str, str]:
     """Test CLI bootstrapping without losing dependencies installed via PYTHONPATH."""
     env = os.environ.copy()

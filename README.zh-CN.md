@@ -125,9 +125,17 @@ Windows 默认生成 CMD 命令，PowerShell 每次开新终端后都要先设�
 python3 "$HOME/.codex/skills/common-develop-opt/scripts/wk.py" env --project-root . --discover
 ```
 
-例如，看到 `web  pnpm run test:unit  (web/package.json · scripts.test:unit)`，先核对 `web/package.json` 的脚本，再到 `web` 目录运行。查询本身不会执行构建、写入任务或连接数据库。加 `--json` 可以查看全部来源、冲突和待确认项。遇到 `PARTIAL` 时先看哪些文件无法判断，遇到 `BLOCKED` 时请维护者核对互相冲突的声明。
+例如，看到 `测试  web  pnpm run test:unit  (web/package.json · scripts.test:unit)`，先核对 `web/package.json` 的脚本，再到 `web` 目录运行。查询本身不会执行构建、写入任务或连接数据库。加 `--json` 可以查看全部来源、冲突和待确认项。遇到 `PARTIAL` 时先看哪些文件无法判断，遇到 `BLOCKED` 时请维护者核对互相冲突的声明。
 
 `--discover` 提供建议，`--check` 检查项目环境声明，两者分开使用。自动验证仍只执行任务中已声明的命令。识别范围和示例见[第四阶段验证记录](project_doc/phase4-discovery.zh-CN.md)。
+
+还要看项目声明的工具版本。例如 Maven 的 `[3.9.15,)` 表示最低 3.9.15。查询不会检查本机是否已安装。前端如果只有构建脚本，先向维护者核实回归方法，构建通过不能当成测试通过。
+
+Maven 多模块项目变更时，把下面的 `parser` 换成变更模块的相对目录。先查全部调用方，由负责人确认范围。若示例应用 `sample` 不参与本次业务核对，再在原命令后加 `--exclude-module sample`。结果仍列出范围外的路径，已有验证要求保持不变。
+
+```bash
+python3 "$HOME/.codex/skills/common-develop-opt/scripts/wk.py" env --project-root . --discover --changed-module parser
+```
 
 ## 最短使用流程
 
@@ -220,7 +228,7 @@ python3 skills/common-develop-opt/scripts/wk.py step --apply --task-dir <TASK_DI
 |---|---|
 | 创建任务 | 用 `wk start` 核对范围和分类，确认后加 `--apply`。例如改了接口返回值，用 `--api-contract-impact CHANGED` 标明，先查哪些调用方会受影响。 |
 | 找任务编号 | `wk status` 会列出当前可接手的任务和负责人。没有编号时，请 ProjectManagerAgent 核对任务计划。 |
-| 接手或恢复 | 由负责人按 `wk begin` 的提示操作。候选任务有多个时用 `--task-id` 指定。重复接手会恢复原来的工作。 |
+| 接手或恢复 | 由负责人按 `wk begin` 的提示操作。候选任务有多个时从 `taskChoices` 选取，用 `--task-id` 指定。首次启动与恢复都用 `attempt.attemptId` 核对编号。 |
 | 验证改动 | 用 `wk finish` 预览。候选产物还没有登记版本时，用 `--revision` 指定实际版本，再加 `--apply`。每次执行都会重新验证。 |
 | 推进阶段 | 由 ProjectManagerAgent 用 `wk progress` 查看可执行的操作，核对计划后按提示推进一步。 |
 
@@ -391,7 +399,7 @@ Markdown 引用必须指向真实 heading 或显式 anchor；JSON/YAML 使用 JS
 | `close` | 在正式门禁满足时关闭任务；历史例外必须显式声明。 |
 | `delivery` | 按项目 capability 和 delivery gate 查询交付就绪状态。 |
 | `doctor` | 生成诊断和受限修复建议。 |
-| `help` | 从 argparse parser 查询真实命令面和参数。 |
+| `help` | 例如用 `wk help --script wk --command start` 查参数简表。加 `--json` 查看完整默认值和权限查询。 |
 
 只想知道任务当前处于需求、设计还是开发时，不需要依次运行验证、`next` 和 `context`。使用一次紧凑状态查询：
 

@@ -116,6 +116,29 @@ class DailyGuidanceTests(MatrixFixture):
             self.assertNotIn("{TASK_ID}", out.stdout)
             self.assertNotIn("--apply", out.stdout)
 
+    def test_read_only_handoff_skips_unused_cache_fingerprints(self):
+        with patch("runtime._wk.orchestration.source_digests") as digest:
+            code, result, _, err = run_wk(["begin", "-g", AGENT, "--task-dir", str(self.task_dir)])
+        self.assertEqual(0, code, err)
+        digest.assert_not_called()
+        self.assertTrue(result["readOnly"])
+        self.assertTrue(result["stopConditions"])
+        self.assertTrue(result["context"]["allowedCommands"])
+
+    def test_context_cache_rejects_changes_after_validation(self):
+        from runtime._wk import context_cache
+        profile = "CONTEXT-" + AGENT
+        before = context_cache.source_digests(self.task_dir)
+        payload = {"allowedCommands": ["wk.begin"]}
+        context_cache.save(self.task_dir, "R1", profile, payload, digests=before)
+        self.assertEqual(payload, context_cache.load(self.task_dir, "R1", profile)["payload"])
+        self.assertIsNone(context_cache.load(self.task_dir, "R2", profile))
+        self.assertIsNone(context_cache.load(self.task_dir, "R1", "CONTEXT-DevelopAgent"))
+        mode = self.task_dir.parent.parent / "work.md"
+        with mode.open("a", encoding="utf-8") as stream:
+            stream.write("\n")
+        self.assertIsNone(context_cache.load(self.task_dir, "R1", profile))
+
     def test_first_use_and_resume(self):
         target = ["--task-dir", str(self.task_dir)]
         for cmd in ("status", "begin", "progress"):

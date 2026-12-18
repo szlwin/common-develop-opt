@@ -112,7 +112,10 @@ def emit_result(payload: Any, args: argparse.Namespace, *, exit_code: int = 0) -
     if isinstance(payload, dict) and payload.get("status") == "BLOCKED" and payload.get("action") in {"begin", "next", "progress", "finish"}:
         payload = project_result(payload, action=payload["action"])
     if bool(getattr(args, "_legacy_output", False)) or not hasattr(args, "json") or bool(getattr(args, "json", False)):
-        print(json.dumps(payload, ensure_ascii=False, indent=2))
+        if getattr(args, "command", "") == "begin" and getattr(args, "json", False):
+            print(json.dumps(payload, ensure_ascii=False, separators=(",", ":")))
+        else:
+            print(json.dumps(payload, ensure_ascii=False, indent=2))
     else:
         if isinstance(payload, dict) and getattr(args, "command", "") in {"start", "begin", "status", "progress", "finish"}:
             print(daily_summary(payload, args))
@@ -1250,16 +1253,31 @@ def command_delivery(args: argparse.Namespace) -> int:
 
 def command_env(args: argparse.Namespace) -> int:
     agent_context.authorize_command(args, "wk", "env")
+    changed_module = getattr(args, "changed_module", None)
+    excluded = getattr(args, "exclude_module", [])
+    if excluded and changed_module is None:
+        raise WKError("--exclude-module 需要 --changed-module")
+    if changed_module is not None and not getattr(args, "discover", False):
+        raise WKError("--changed-module 仅可与 --discover 一起使用")
     if getattr(args, "discover", False):
         if args.impact_adapter_result:
             raise WKError("--impact-adapter-result 需单独使用 --check")
-        payload = project_environment.discover_commands(Path(args.project_root), version=args.version)
+        payload = project_environment.discover_commands(Path(args.project_root), version=args.version,
+                                                        changed_module=changed_module, excluded=excluded)
         rc = 2 if payload["status"] in {"BLOCKED", "UNKNOWN"} else 0
         if args.json:
             return emit_result(payload, args, exit_code=rc)
         print(f"{payload['status']} · 只读建议，未执行命令。请项目维护者确认后使用。")
+        for rule in payload["toolRequirements"]:
+            print(f"{rule['tool']}  {rule['version']}  ({rule['source']} · {rule['selector']}，未检查本机版本)")
         for row in payload["suggestions"]:
-            print(f"{row['cwd']}  {row['command']}  ({row['source']} · {row['selector']})")
+            label = "构建" if row["kind"] == "build" else "测试"
+            print(f"{label}  {row['cwd']}  {row['command']}  ({row['source']} · {row['selector']})")
+        if "moduleImpact" in payload:
+            print("Maven 模块依赖仅供核对，不代表业务影响或修改授权。")
+            for key, label in (("needsConfirmation", "待确认"), ("excluded", "范围外")):
+                for row in payload["moduleImpact"][key]:
+                    print(f"{label}  {' → '.join(row['path'])}  ({row['source']} · {row['scope']})")
         for item in payload["databases"]:
             print(f"{item['source']}  可能使用 {item['dialect']}")
         for issue in payload["unknowns"] + payload["conflicts"]:
@@ -1450,7 +1468,10 @@ def command_begin(args: argparse.Namespace) -> int:
             if code:
                 return emit_result({"status": "BLOCKED", "result": attempt}, args, exit_code=code)
         result = _package(args, "begin", write_cache=True)
-        result.update(attempt=attempt, taskId=selected["taskId"], resumed=resumed)
+        # Project both spellings at the CLI boundary, never into persisted task state.
+        attempt_id = attempt["attempt_id"] if resumed else attempt["attemptId"]
+        result.update(attempt=dict(attempt, attemptId=attempt_id, attempt_id=attempt_id),
+                      taskId=selected["taskId"], resumed=resumed)
         # ACTIVE_ATTEMPT blocks phase advancement, not owner execution/resumption.
         if result.get("reasonCodes") == [reason_codes.ACTIVE_ATTEMPT]:
             result.update(status="READY", message="继续当前任务，完成实现和声明的验证后登记结果。")
@@ -2168,7 +2189,10 @@ def command_help(args: argparse.Namespace) -> int:
     agent = agent_context.authorize_command(args, "wk", "help", declared=True)
     if args.script:
         payload = cli_help.catalog_for_script(args.script, str(args.script_command or ""))
-        return emit_result(payload, args)
+        if args.json or getattr(args, "_legacy_output", False):
+            return emit_result(payload, args)
+        print(cli_help.brief_help(payload))
+        return 0
     if args.script_command:
         raise WKError("--command requires --script")
     entries = runtime_contract.command_catalog()

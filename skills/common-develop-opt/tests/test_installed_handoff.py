@@ -91,6 +91,37 @@ class InstalledHandoffTests(unittest.TestCase):
         self.assertEqual([], blocked["actionPlan"])
         self.assertFalse(Path(blocked["taskDir"]).exists())
 
+    def test_direct_start_and_resume_have_the_same_id(self):
+        created = self.wk(*self.start, "--classification", "new-requirement", "--apply")
+        task = created["taskDir"]
+        args = ["begin", "--task-dir", task, "-g", "RequirementConfirmationAgent", "--apply"]
+        first = self.wk(*args)
+        self.assertFalse(first["resumed"])
+        attempt = first["attempt"]["attemptId"]
+        self.assertTrue(attempt)
+        ledger = Path(task) / "task_events.jsonl"
+        before = ledger.read_bytes()
+        for result in (first, self.wk(*args), self.wk(*args)):
+            self.assertEqual(result is not first, result["resumed"])
+            self.assertEqual(attempt, result["attempt"]["attemptId"])
+            self.assertEqual(attempt, result["attempt"]["attempt_id"])
+            self.assertTrue(result["stopConditions"])
+            self.assertIn("contextRouting", result["context"])
+        self.assertEqual(before, ledger.read_bytes())
+
+    def test_short_help_preserves_flags_and_required_values(self):
+        args = ["help", "--script", "wk", "--command", "start"]
+        catalog = self.wk(*args)
+        brief = subprocess.check_output([sys.executable, str(self.skill / "scripts/wk.py"), *args],
+                                        cwd=self.project, env=self.env, encoding="utf-8")
+        for arg in catalog["arguments"]:
+            for flag in arg["flags"]:
+                self.assertIn(flag, brief)
+        self.assertIn("必填", brief)
+        self.assertIn("new-requirement", brief)
+        self.assertIn("ProjectManagerAgent", brief)
+        self.assertLess(len(brief), len(json.dumps(catalog)) // 2)
+
     def test_copy_commands_validate_and_resume_twice(self):
         args = [*self.start, "--classification", "new-requirement"]
         preview = self.wk(*args)

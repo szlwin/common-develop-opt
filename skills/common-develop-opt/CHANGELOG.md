@@ -1,5 +1,14 @@
 # Package Changes
 
+## 0.6.0 DEVELOPMENT
+
+- Show the same attempt ID on start and resume. Keep existing field names
+  and provide concise argument help for daily use.
+- Report declared tool versions, build and test hints separately, and
+  potential downstream Maven modules without running project code.
+- Runtime compatibility 1.0 and storage model 6 remain unchanged. CD-P0-01
+  remains a security exception and CD-P2-14 remains deferred.
+
 ## 0.5.0 STABLE
 
 - Separate task intake, resumption and progress queries. Use the current
