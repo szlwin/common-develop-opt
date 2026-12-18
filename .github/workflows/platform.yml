@@ -33,10 +33,13 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-          fetch-depth: 2
+          # The last package change and its release baseline may predate documentation commits.
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+      - name: Test pilot measurements at the triggering commit
+        run: python -m unittest discover -s project_doc/phase6 -p "test_*.py"
       - name: Test the offline Codex trace checker
         run: python skills/common-develop-opt/evals/test_check_run.py
       - name: Install outside the checkout
@@ -53,6 +56,23 @@ jobs:
           subprocess.check_call([python, "-m", "pip", "install", "-r", skill / "requirements.txt"])
           with open(os.environ["GITHUB_PATH"], "a", encoding="utf-8") as out:
               print(python.parent, file=out)
+      - name: Verify the installed source tree and select its baseline
+        shell: bash
+        run: |
+          set -euo pipefail
+          package=skills/common-develop-opt
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test -z "$(git status --porcelain --untracked-files=all -- "$package")"
+          revision=$(git log -1 --format=%H "$GITHUB_SHA" -- "$package")
+          test -n "$revision"
+          tree=$(git rev-parse "$GITHUB_SHA:$package")
+          test "$tree" = "$(git rev-parse "$revision:$package")"
+          echo "Tested commit $GITHUB_SHA, package commit $revision, tree $tree" | tee -a "$GITHUB_STEP_SUMMARY"
+          # The installed copy came from GITHUB_SHA. Only the baseline guard needs
+          # the checkout at the exact package commit and its implementation parent.
+          if [[ "$revision" != "$GITHUB_SHA" ]]; then
+            git switch --detach "$revision"
+          fi
       - name: Check installation and run full gate (cmd)
         if: matrix.shell == 'cmd'
         shell: cmd
