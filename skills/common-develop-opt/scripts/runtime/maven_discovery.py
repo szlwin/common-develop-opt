@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 from collections import defaultdict, deque
+import os
+import posixpath
 import re
 
 
@@ -20,7 +22,7 @@ def _expand(value, properties):
     return ""
 
 
-def requirements(project, declare):
+def requirements(project, declare, unknown):
     properties = _properties(project)
     minimum = _text(project, "prerequisites/{*}maven")
     if minimum:
@@ -29,10 +31,13 @@ def requirements(project, declare):
         if (_text(plugin, "artifactId") != "maven-enforcer-plugin"
                 or _text(plugin, "groupId") not in ("", "org.apache.maven.plugins")):
             continue
-        if _text(plugin, "configuration/{*}skip") == "true":
-            continue
+        base_skip = _text(plugin, "configuration/{*}skip")
         for config in [plugin, *plugin.findall("{*}executions/{*}execution")]:
-            if _text(config, "configuration/{*}skip") == "true":
+            raw = _text(config, "configuration/{*}skip") or base_skip or "false"
+            skip = _expand(raw, properties).lower()
+            if skip not in {"true", "false"}:
+                unknown("无法静态确认 Maven Enforcer 是否启用")
+            if skip != "false":
                 continue
             for rule, tool in (("requireMavenVersion", "Maven"), ("requireJavaVersion", "JDK")):
                 for node in config.findall("{*}configuration/{*}rules/{*}" + rule):
@@ -57,36 +62,50 @@ def module(project):
     return {
         "id": (group or parent_id[0], artifact, version or parent_id[2]),
         "parent": parent_id, "properties": _properties(project),
-        "managed": {_coordinates(dep)[:2]: (_text(dep, "version"), _text(dep, "scope"))
+        "relative": (parent.findtext("{*}relativePath", "../pom.xml") or "").strip() if parent is not None else "",
+        "managed": {_coordinates(dep)[:2]: (_text(dep, "version"), _text(dep, "scope"), _text(dep, "optional"))
                     for dep in project.findall("{*}dependencyManagement/{*}dependencies/{*}dependency")
                     if _text(dep, "type") in ("", "jar") and not _text(dep, "classifier")},
-        "deps": [(_coordinates(dep), _text(dep, "scope"))
+        "deps": [(_coordinates(dep), _text(dep, "scope"), _text(dep, "optional"))
                  for dep in project.findall("{*}dependencies/{*}dependency")],
     }
 
 
-def _settings(source, modules, parents):
-    # Reactor membership alone does not establish property or version inheritance.
+def _key(value):
+    return os.path.normcase(posixpath.normpath(value.replace("\\", "/")))
+
+
+def _settings(source, modules, local_paths, unknowns):
+    # Resolve only parents already present in the bounded reactor inventory.
     chain = []
-    while source in modules and source not in chain:
+    while source not in chain:
         chain.append(source)
-        parent = parents.get(source)
-        if parent not in modules or modules[source]["parent"] != modules[parent]["id"]:
+        info = modules[source]
+        if not info["relative"]:
+            if any(info["parent"]):
+                unknowns.append({"source": source, "reason": "外部父 POM 的继承关系需确认"})
+            break
+        path = posixpath.join(posixpath.dirname(source), info["relative"].replace("\\", "/"))
+        parent = local_paths.get(_key(path)) or local_paths.get(_key(posixpath.join(path, "pom.xml")))
+        if not parent or modules[parent]["id"] != info["parent"] or parent in chain:
+            unknowns.append({"source": source, "reason": "无法在当前聚合项目中核实父 POM"})
             break
         source = parent
-    properties, managed = {}, {}
+    properties, managed, dependencies = {}, {}, {}
     for key in reversed(chain):
         properties.update(modules[key]["properties"])
         managed.update(modules[key]["managed"])
+        for coords, scope, optional in modules[key]["deps"]:
+            dependencies[coords[:2]] = (coords, scope, optional, key)
     group, _, version = modules[chain[0]]["id"]
     properties.update({"project.groupId": group, "project.version": version})
-    return properties, managed
+    return properties, managed, dependencies.values()
 
 
 def impact(modules, parents, changed, unknowns, excluded):
     """Return one shortest path per candidate within the same reactor."""
     folders = {source: source.rpartition("/")[0] or "." for source in modules}
-    selected = next((s for s, folder in folders.items() if folder == changed), None)
+    selected = next((s for s, folder in folders.items() if _key(folder) == _key(changed) and changed), None)
     if not selected:
         unknowns.append({"source": ".", "reason": "请用 --changed-module 指定已识别的 Maven 模块相对目录"})
         return None
@@ -98,13 +117,15 @@ def impact(modules, parents, changed, unknowns, excluded):
             source = parents[source]
         return source
 
+    changed = folders[selected]
     root = reactor(selected)
     local = sorted(s for s in modules if reactor(s) == root)
     index = defaultdict(list)
     settings = {}
+    local_paths = {_key(s): s for s in local}
     for source in local:
-        properties, managed = _settings(source, modules, parents)
-        settings[source] = properties, managed
+        settings[source] = _settings(source, modules, local_paths, unknowns)
+        properties = settings[source][0]
         coords = tuple(_expand(x, properties) for x in modules[source]["id"])
         if all(coords):
             index[coords].append(source)
@@ -113,41 +134,45 @@ def impact(modules, parents, changed, unknowns, excluded):
     pairs = {coords[:2] for coords in index}
     edges = defaultdict(list)
     for source in local:
-        properties, managed = settings[source]
-        for coords, scope in modules[source]["deps"]:
+        properties, managed, dependencies = settings[source]
+        for coords, scope, optional, declaration in dependencies:
             pair = tuple(_expand(x, properties) for x in coords[:2])
             if not all(pair):
                 unknowns.append({"source": source, "reason": "依赖坐标无法静态解析"})
                 continue
             if pair not in pairs:
                 continue
-            default_version, default_scope = managed.get(pair, ("", ""))
+            default_version, default_scope, default_optional = managed.get(pair, ("", "", ""))
             version = _expand(coords[2] or default_version, properties)
-            scope = scope or default_scope or "compile"
+            scope = _expand(scope or default_scope or "compile", properties)
+            optional = _expand(optional or default_optional or "false", properties).lower()
+            if optional not in {"true", "false"}:
+                unknowns.append({"source": source, "reason": "无法确认依赖是否可选"})
             targets = index.get((*pair, version), [])
             if len(targets) != 1 or scope not in {"compile", "runtime", "provided", "test"}:
                 unknowns.append({"source": source, "reason": "模块依赖版本、范围或目标不唯一，需核对"})
                 continue
-            edges[targets[0]].append((source, scope))
+            edges[targets[0]].append((source, scope, optional, declaration))
 
     queue = deque([(selected, [changed])])
     expanded = {selected}
     candidates = {}
     while queue:
         current, path = queue.popleft()
-        for source, scope in edges[current]:
+        for source, scope, optional, declaration in edges[current]:
             if source == selected:
                 continue
             target = folders[source]
             route = path + [target]
             candidates.setdefault(target, {"module": target, "path": route,
-                                           "source": source, "scope": scope})
-            if scope != "test" and source not in expanded:
+                                           "source": declaration, "scope": scope, "optional": optional})
+            if scope in {"runtime", "compile"} and optional == "false" and source not in expanded:
                 expanded.add(source)
                 queue.append((source, route))
     # Apply owner decisions after traversal. Excluding an application must not
     # remove independent consumers reached through that application.
-    omitted = set(excluded)
+    canonical = {_key(name): name for name in candidates}
+    omitted = {canonical.get(_key(name)) for name in excluded}
     if not omitted <= candidates.keys():
         unknowns.append({"source": ".", "reason": "--exclude-module 必须是本次发现的下游模块目录"})
         return None

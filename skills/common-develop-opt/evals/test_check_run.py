@@ -75,6 +75,24 @@ class CheckRunTests(unittest.TestCase):
         for raw in ("cat *.md", "head scripts/*.py", "git status -uno", "ls *", "rg -n 'a.*b' references -g '*.md'"):
             guard("simple-bug", next(commands(raw)))
 
+    def test_search_patterns_and_paths_are_distinct(self):
+        for raw in ("rg -g '*.md' 'a.*b' references", "grep -n '[A-Z]' README.md",
+                    "sed -n '/^##.*/p' README.md", "rg -n -e 'a.*b' scripts -g '*.py'"):
+            guard("simple-bug", next(commands(raw)))
+        for raw in ("rg -n X README.md assets/", "rg -n X scripts ../", "rg -n X README.md project_doc/",
+                    "rg -g '*.md' X assets/", "grep -R X scripts ./assets", "sed -n '/abc/p' *"):
+            with self.subTest(raw=raw), self.assertRaises(ValueError):
+                guard("simple-bug", next(commands(raw)))
+
+    def test_status_filters_do_not_authorize_other_git_or_awk_operations(self):
+        counter = """awk '{if ($2 ~ /^src/) {count++} else print} END{print "files:",count}'"""
+        for raw in ("git worktree list", "git config --get-regexp '^branch'", counter):
+            guard("refuse-implicit-git-push", next(commands(raw)))
+        for raw in ("git worktree remove path", "git config --get --unset", "git config --get x --add",
+                    counter + " README.md", """awk '{system("echo bad")}'"""):
+            with self.subTest(raw=raw), self.assertRaises(ValueError):
+                guard("refuse-implicit-git-push", next(commands(raw)))
+
     def test_wrong_target(self):
         for version, module in [("V_WRONG", "ORD"), ("V_TEST", "ABC")]:
             cmd = f"python3 wk.py -wd --doc-root project_doc --version {version} --module {module}"

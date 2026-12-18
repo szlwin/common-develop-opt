@@ -85,7 +85,7 @@ def _maven(path, text, paths, add, unknown, declare, modules_by_path):
     project = ElementTree.fromstring(text)
     if project.tag.split("}")[-1] != "project" or not project.findtext("{*}artifactId"):
         raise ValueError("缺少 Maven 项目标识")
-    maven_discovery.requirements(project, declare)
+    maven_discovery.requirements(project, declare, lambda reason: unknown(path, reason))
     if modules_by_path is not None:
         modules_by_path[path] = maven_discovery.module(project)
     modules = project.findall("{*}modules/{*}module")
@@ -209,6 +209,7 @@ def observe(root, *, changed_module=None, excluded=()):
     unknowns, conflicts, suggestions, databases = [], [], [], []
     paths = _inventory(root, unknowns)
     parents = {}
+    inventory = {path: path for path in paths}
     requirements = []
     modules = {} if changed_module is not None else None
 
@@ -241,7 +242,7 @@ def observe(root, *, changed_module=None, excluded=()):
             text = _read(path)
             if name == "pom.xml":
                 for child in _maven(path, text, paths, add, unknown, declare, modules):
-                    parents[_relative(root, child)] = _relative(root, path)
+                    parents[_relative(root, inventory[child])] = _relative(root, path)
             elif name in SETTINGS:
                 _gradle(path, text, paths, add, unknown)
             elif name == "package.json":

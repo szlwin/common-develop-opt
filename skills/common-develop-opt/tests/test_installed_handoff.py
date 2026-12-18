@@ -118,6 +118,7 @@ class InstalledHandoffTests(unittest.TestCase):
             for flag in arg["flags"]:
                 self.assertIn(flag, brief)
         self.assertIn("必填", brief)
+        self.assertIn("必选其一  -b/--bug 或 -f/--feature", brief)
         self.assertIn("new-requirement", brief)
         self.assertIn("ProjectManagerAgent", brief)
         self.assertLess(len(brief), len(json.dumps(catalog)) // 2)

@@ -2188,8 +2188,9 @@ CATEGORY_ORDER = ["request", "mode", "action", "orchestration", "selector"]
 def command_help(args: argparse.Namespace) -> int:
     agent = agent_context.authorize_command(args, "wk", "help", declared=True)
     if args.script:
-        payload = cli_help.catalog_for_script(args.script, str(args.script_command or ""))
-        if args.json or getattr(args, "_legacy_output", False):
+        full = args.json or getattr(args, "_legacy_output", False)
+        payload = cli_help.catalog_for_script(args.script, str(args.script_command or ""), include_groups=not full)
+        if full:
             return emit_result(payload, args)
         print(cli_help.brief_help(payload))
         return 0

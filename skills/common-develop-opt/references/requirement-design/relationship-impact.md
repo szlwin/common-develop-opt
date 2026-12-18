@@ -20,7 +20,7 @@
 
 ## 5. 核对项目已声明的依赖
 
-Maven 多模块项目可以先用 `wk env --project-root . --discover --changed-module parser` 查看可能受影响的调用方。`parser` 是相对项目根目录的模块目录。工具只比对同一聚合项目内的依赖坐标和版本，沿调用方追踪，遇到测试依赖时停在该模块。动态配置、外部父项目、运行时调用和业务规则需另行核对。
+Maven 多模块项目可以先用 `wk env --project-root . --discover --changed-module parser` 查看可能受影响的调用方。`parser` 是相对项目根目录的模块目录。工具只比对同一聚合项目内的依赖坐标和版本，沿调用方追踪，可核对同一聚合中的本地父 POM。测试、provided 和可选依赖只列直接调用方。动态配置、外部父项目、运行时调用和业务规则需另行核对。
 
 经负责人确认后，可在同一条命令中追加 `--exclude-module sample`，多个目录分别指定。被排除的依赖路径保留在 `moduleImpact.excluded`，其余路径在 `moduleImpact.needsConfirmation`。排除只影响本次展示，仍继续查找下游。目录必须来自本次查询。结果不进入影响适配器，不改变验证要求。
 

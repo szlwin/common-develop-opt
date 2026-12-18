@@ -292,3 +292,54 @@ class ProjectDiscoveryTests(unittest.TestCase):
         report = self.cli("--discover", "--changed-module", "parser", "--json")
         self.assertEqual({"api": "test", "tests": "test"},
                          {r["module"]: r["scope"] for r in report["moduleImpact"]["needsConfirmation"]})
+
+    def test_inherited_dependency_from_sibling_parent(self):
+        self.reactor()
+        self.put("client/pom.xml", """<project><parent><groupId>sample</groupId>
+            <artifactId>api</artifactId><version>1</version><relativePath>../api/pom.xml</relativePath>
+            </parent><artifactId>client</artifactId></project>""")
+        args = ["--discover", "--changed-module", "parser", "--json"]
+        report = self.cli(*args)
+        rows = {r["module"]: r for r in report["moduleImpact"]["needsConfirmation"]}
+        self.assertEqual(["parser", "client"], rows["client"]["path"])
+        self.assertEqual("api/pom.xml", rows["client"]["source"])
+        self.put("client/pom.xml", """<project><parent><groupId>sample</groupId>
+            <artifactId>api</artifactId><version>1</version><relativePath>../../other/pom.xml</relativePath>
+            </parent><artifactId>client</artifactId></project>""")
+        report = self.cli(*args)
+        self.assertEqual("PARTIAL", report["status"])
+        self.assertNotIn("client", {r["module"] for r in report["moduleImpact"]["needsConfirmation"]})
+
+    def test_nontransitive_dependencies_end_at_first_consumer(self):
+        self.reactor()
+        pom = self.root / "api/pom.xml"
+        original = pom.read_text(encoding="utf-8")
+        for setting in ("<scope>provided</scope>", "<optional>true</optional>"):
+            with self.subTest(setting=setting):
+                pom.write_text(original.replace("</dependency>", setting + "</dependency>"), encoding="utf-8")
+                report = self.cli("--discover", "--changed-module", "parser", "--json")
+                self.assertEqual({"api", "tests"}, {r["module"] for r in report["moduleImpact"]["needsConfirmation"]})
+
+    def test_enforcer_skip_property_is_respected(self):
+        template = """<project><artifactId>app</artifactId><properties><disabled>VALUE</disabled></properties>
+            <build><plugins><plugin><artifactId>maven-enforcer-plugin</artifactId>
+            <configuration><skip>${disabled}</skip><rules><requireJavaVersion><version>[17,)</version>
+            </requireJavaVersion></rules></configuration></plugin></plugins></build></project>"""
+        for value, expected in (("true", 0), ("false", 1), ("${unresolved}", 0)):
+            self.put("pom.xml", template.replace("VALUE", value))
+            result = self.inspect()
+            self.assertEqual(expected, len(result["toolRequirements"]))
+            if value.startswith("$"):
+                self.assertEqual("PARTIAL", result["status"])
+
+    def test_windows_style_module_selectors(self):
+        self.reactor()
+        (self.root / "libs").mkdir()
+        (self.root / "parser").rename(self.root / "libs/parser")
+        pom = self.root / "pom.xml"
+        name = "libs/Parser" if os.name == "nt" else "libs/parser"
+        pom.write_text(pom.read_text(encoding="utf-8").replace(">parser</module>", f">{name}</module>"),
+                       encoding="utf-8")
+        report = self.cli("--discover", "--changed-module", r"libs\parser", "--exclude-module", "./api", "--json")
+        self.assertEqual(["api"], [r["module"] for r in report["moduleImpact"]["excluded"]])
+        self.assertIn("client", {r["module"] for r in report["moduleImpact"]["needsConfirmation"]})

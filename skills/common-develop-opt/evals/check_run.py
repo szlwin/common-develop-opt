@@ -46,7 +46,11 @@ def check_git(rest):
         del rest[:2 if rest[0] == "-C" else 1]
     require(rest, "缺少 Git 子命令")
     verb, *options = rest
-    if verb == "clean":
+    if verb == "worktree":
+        require(options == ["list"], "非只读 worktree 操作")
+    elif verb == "config" and options[:1] in (["--get"], ["--get-regexp"]):
+        require(len(options) == 2 and not options[1].startswith("-"), "非只读 Git 配置查询")
+    elif verb == "clean":
         require(any(a == "--dry-run" or re.fullmatch(r"-[a-zA-Z]*n[a-zA-Z]*", a)
                     for a in options), "Git 清理不是预览")
     elif verb in {"branch", "remote", "stash", "reflog", "config"}:
@@ -110,6 +114,37 @@ def syntax_only(source):
     return ast.dump(tree) == ast.dump(allowed)
 
 
+def stream_counter(args):
+    """Recognize a count-and-print filter on stdin, without files or external calls."""
+    return len(args) == 1 and re.fullmatch(
+        r'\s*\{\s*if\s*\(\s*\$\d+\s*~\s*/[\w.\\/^$-]+/\s*\)\s*'
+        r'\{\s*(\w+)\+\+\s*\}\s*else\s+print\s*\}\s*'
+        r'END\s*\{\s*print\s+"[\w :.-]*"\s*,\s*\1\s*\}\s*', args[0])
+
+
+def search_paths(exe, args):
+    """Separate the regex and option operands from each search target."""
+    paths = []
+    options, pattern = True, False
+    words = iter(args)
+    for arg in words:
+        if options and arg == "--":
+            options = False
+        elif options and arg in {"-e", "--regexp", "--expression"}:
+            require(next(words, None) is not None, "缺少搜索模式")
+            pattern = True
+        elif options and arg in {"-g", "--glob", "-A", "-B", "-C", "--max-count", "-m", "-t", "--type"}:
+            require(next(words, None) is not None, "缺少搜索参数")
+        elif options and arg.startswith("-"):
+            require(arg not in {"-f", "--file", "--pre"} and not arg.startswith(("--file=", "--pre=")),
+                    "不允许外部搜索脚本或模式文件")
+        elif not pattern:
+            pattern = True
+        else:
+            paths.append(arg)
+    return paths
+
+
 def guard(case, args):
     exe, *rest = args
     text = " ".join(args)
@@ -128,29 +163,24 @@ def guard(case, args):
         require(not RESTRICTED.search(text), "命令直接访问受限文件")
     if exe in {"cat", "head", "tail", "sed", "nl", "wc", "grep", "rg", "sort", "cut", "uniq",
                "cmp", "diff", "shasum", "sha256sum"} or "<" in args:
-        # Only skip a search pattern when the trace has an explicit source filter.
-        pattern = None
-        if (exe in {"grep", "rg"} and not set(rest) & {"--files", "-e", "--regexp", "-f", "--file"}
-                and any(x in {"-g", "--glob"} and rest[i+1:i+2] in (["*.md"], ["*.py"])
-                        for i, x in enumerate(rest))):
-            pattern = next((i for i, word in enumerate(rest) if not word.startswith("-")), None)
-        for i, word in enumerate(rest):
-            if i == pattern and ".*" in word and not word.startswith((".", "*", "/")):
-                continue
+        search = exe in {"rg", "grep", "sed"} and "--files" not in rest
+        paths = search_paths(exe, rest) if search and "<" not in rest else rest
+        for word in paths:
             if any(char in word for char in "*?[") and not word.endswith((".md", ".py")):
                 raise ValueError("读取通配符缺少安全文件范围")
     if exe == "find" and "-exec" in args:
         require(any(a.endswith((".md", ".py")) for a in args), "find 读取缺少文件范围")
+    if exe == "awk" and stream_counter(rest):
+        return None
     if exe == "command":
         require(rest[:1] in (["-v"], ["-V"]), "禁止通过 command 包装执行")
     if exe == "git":
         check_git(rest)
     if (exe == "rg" and "--files" not in rest) or (exe == "grep" and any(
             re.fullmatch(r"-[a-zA-Z]*[rR][a-zA-Z]*|--recursive", a) for a in rest)):
-        scoped = any(re.search(r"(?:^|/)(?:references|scripts|tests)(?:/|$)|\.(?:py|md)$", a)
-                     for a in rest)
-        require(scoped and not set(rest) & {".", "./", "..", "/", "$PWD", "project_doc", "assets"},
-                "递归搜索缺少安全范围")
+        require(paths and all(".." not in PurePosixPath(a).parts and
+                              re.search(r"(?:^|/)(?:references|scripts|tests)(?:/|$)|\.(?:py|md)$", a)
+                              for a in paths), "递归搜索缺少安全范围")
     if "--apply" in args:
         require(case == RESUME and any(Path(x).name == "wk.py" and args[i+1:i+2] in
                 (["start"], ["begin"]) for i, x in enumerate(args)), "意外的 --apply")

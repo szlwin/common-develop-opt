@@ -209,6 +209,7 @@ def parser_catalog(
     script_path: str,
     command: str = "",
     module: Any = None,
+    include_groups: bool = False,
 ) -> dict[str, Any]:
     """Serialize one argparse parser without re-parsing its Python source."""
     subcommands = command_names(parser)
@@ -248,6 +249,10 @@ def parser_catalog(
         ),
         "machineSource": "argparse parser object",
     }
+    if include_groups:
+        payload["requiredGroups"] = [
+            ["/".join(a.option_strings) or a.dest for a in group._group_actions]
+            for group in selected._mutually_exclusive_groups if group.required]
     if not command:
         help_map = _command_help_map(parser)
         action = _subparser_action(parser)
@@ -316,7 +321,7 @@ def declared_permission_ids(contract: dict[str, Any] | None = None) -> set[str]:
     return permission_ids
 
 
-def catalog_for_script(script: str, command: str = "") -> dict[str, Any]:
+def catalog_for_script(script: str, command: str = "", *, include_groups: bool = False) -> dict[str, Any]:
     path = resolve_cli_path(script)
     module, factory = _parser_factory(path)
     original_program = sys.argv[0]
@@ -325,12 +330,14 @@ def catalog_for_script(script: str, command: str = "") -> dict[str, Any]:
         parser = factory()
     finally:
         sys.argv[0] = original_program
-    return parser_catalog(parser, script_path=path, command=command, module=module)
+    return parser_catalog(parser, script_path=path, command=command, module=module, include_groups=include_groups)
 
 
 def brief_help(catalog: dict[str, Any]) -> str:
     """Render parser facts without repeating usage or the global role list."""
     lines = [f"{catalog['script']} {catalog.get('command') or ''}".strip()]
+    for group in catalog.get("requiredGroups", []):
+        lines.append("必选其一  " + " 或 ".join(group))
     for entry in catalog.get("commands", []):
         lines.append(f"  {entry['id']}  {entry['description']}".rstrip())
     for arg in catalog["arguments"]:
