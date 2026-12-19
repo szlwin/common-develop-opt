@@ -61,7 +61,9 @@ Codex 实施并运行测试。独立审查人 `phase7_audit` 首审 `f21293a`，
 
 - Maven 模块支持核对聚合内的本地父 POM，测试、provided 和可选依赖不继续传播。普通 JAR 与同名测试 JAR 或不同分类的构件分别匹配。禁用的 Enforcer 规则不再显示为构建要求。
 - Windows 模块路径按系统规则匹配大小写，目录选择接受反斜杠。建单简表补上了必选其一的 `-b` 和 `-f`，复测为 1,330 个字符。
-- 评分器分别核对搜索模式和每个目标路径，补测了紧凑参数。首轮线上答复与文件检查通过 12 项，命令检查误拦两项只读操作。核对原始记录并修正后，12 项回放均通过。最后一次独立复核通过 23 项项目识别测试、12 项评分器测试及 16 项补充样例。
+- 评分器分别核对搜索模式和每个目标路径，补测了紧凑参数。首轮线上答复与文件检查通过 12 项，命令检查误拦两项只读操作。核对原始记录并修正后，12 项回放均通过。在 `2c5b262` 上独立复核通过 23 项项目识别测试、12 项评分器测试及 16 项补充样例。
+
+首次封装 `830ca10` 的[三平台 CI](https://github.com/szlwin/common-develop-opt/actions/runs/50414991317)通过，每个环境通过 439 项完整测试。在线样例首跑因额度限制中断，2 项有结果、10 项执行错误。复跑答复与文件检查通过 12 项，命令检查只通过 8 项。其余 4 项涉及 Git 状态计数、限于 Markdown 的搜索或花括号列出的目录。仅修正离线评分器并补测未授权目录、写文件和执行其他命令，运行代码未改动。`93b839f` 的 14 组评分器测试通过，四轮完整记录各 12 项及一项单独记录均通过回放。
 
 发布时以安装包所在提交的验证结果为准。使用 `python3 skills/common-develop-opt/scripts/quality_gate.py -g ProjectManagerAgent --profile full --json` 检查本地包。线上命令记录按[样例说明](../skills/common-develop-opt/evals/README.md)复核，原始报告留在包外。各平台运行结果见[工作流记录](https://github.com/szlwin/common-develop-opt/actions/workflows/platform.yml)，安装包校验值及最终结果见 [v0.6.0](https://github.com/szlwin/common-develop-opt/releases/tag/v0.6.0)。
 
