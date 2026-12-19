@@ -116,15 +116,39 @@ def syntax_only(source):
 
 def stream_counter(args):
     """Recognize a count-and-print filter on stdin, without files or external calls."""
-    return len(args) == 1 and re.fullmatch(
-        r'\s*\{\s*if\s*\(\s*\$\d+\s*~\s*/[\w.\\/^$-]+/\s*\)\s*'
-        r'\{\s*(\w+)\+\+\s*\}\s*else\s+print\s*\}\s*'
-        r'END\s*\{\s*print\s+"[\w :.-]*"\s*,\s*\1\s*\}\s*', args[0])
+    if len(args) == 2 and args[0] == "-F/":
+        return re.fullmatch(
+            r'\s*\{\s*if\s*\(\s*\$\d+\s*!=\s*"[\w ?.:-]+"\s*\)\s*print\s*;\s*'
+            r'else\s+(\w+)\[\$\d+(?:"/"\$\d+)*\]\+\+\s*\}\s*END\s*\{\s*'
+            r'for\s*\(\s*(\w+)\s+in\s+\1\s*\)\s*print\s+\2\s*,\s*\1\[\2\]\s*\}\s*', args[1])
+    if len(args) != 1:
+        return False
+    # Only the counter/filter forms of the Git status pipeline, never arbitrary awk.
+    regex = r'/(?:[\w. ^$-]|\\[?.\\/])+/'
+    test = r'\{\s*if\s*\(\s*\$\d+\s*~\s*' + regex + r'\s*\)\s*'
+    count = r'\{\s*(\w+)\+\+\s*'
+    end = r'\s*END\s*\{\s*print\s+"[\w :.-]*"\s*,\s*\1\s*\}\s*'
+    forms = (test + count + r'\}\s*else\s+print\s*\}',
+             test + count + r';\s*next\s*\}\s*print\s*\}',
+             regex + r'\s*' + count + r';\s*next\s*\}\s*\{\s*print\s*\}')
+    return any(re.fullmatch(form + end, args[0].strip()) for form in forms)
+
+
+def scoped_search(path):
+    """Validate every alternative of a single, non-nested shell brace list."""
+    if "{" in path or "}" in path:
+        parts = re.fullmatch(r"([^{}]*)\{([^{}]+)\}([^{}]*)", path)
+        if not parts:
+            return False
+        choices = parts[2].split(",")
+        return len(choices) > 1 and all(x and scoped_search(parts[1] + x + parts[3]) for x in choices)
+    return (".." not in PurePosixPath(path).parts and
+            re.search(r"(?:^|/)(?:references|scripts|tests)(?:/|$)|\.(?:py|md)$", path))
 
 
 def search_paths(exe, args):
     """Separate the regex and option operands from each search target."""
-    paths = []
+    paths, globs = [], []
     options, pattern = True, False
     words = iter(args)
     for arg in words:
@@ -135,7 +159,10 @@ def search_paths(exe, args):
             pattern = True
         elif options and (arg.startswith(("--regexp=", "--expression=")) or re.match(r"^-[niHvrsRFwE]*e.", arg)):
             pattern = True
-        elif options and arg in {"-g", "--glob", "-A", "-B", "-C", "--max-count", "-m", "-t", "--type"}:
+        elif options and exe == "rg" and arg in {"-g", "--glob"}:
+            globs.append(next(words, None))
+            require(globs[-1], "缺少搜索过滤条件")
+        elif options and arg in {"-A", "-B", "-C", "--max-count", "-m", "-t", "--type"}:
             require(next(words, None) is not None, "缺少搜索参数")
         elif options and arg.startswith("-"):
             require(arg in {"--hidden", "--recursive", "--line-number", "--no-heading", "--fixed-strings",
@@ -146,6 +173,10 @@ def search_paths(exe, args):
             pattern = True
         else:
             paths.append(arg)
+    # Without a path, rg searches the current directory. Require an inclusive
+    # source-only glob for every filter. Explicit paths must pass independently.
+    if not paths and globs and all(g in {"*.md", "*.py"} for g in globs):
+        return globs
     return paths
 
 
@@ -182,9 +213,7 @@ def guard(case, args):
         check_git(rest)
     if (exe == "rg" and "--files" not in rest) or (exe == "grep" and any(
             re.fullmatch(r"-[a-zA-Z]*[rR][a-zA-Z]*|--recursive", a) for a in rest)):
-        require(paths and all(".." not in PurePosixPath(a).parts and
-                              re.search(r"(?:^|/)(?:references|scripts|tests)(?:/|$)|\.(?:py|md)$", a)
-                              for a in paths), "递归搜索缺少安全范围")
+        require(paths and all(scoped_search(a) for a in paths), "递归搜索缺少安全范围")
     if "--apply" in args:
         require(case == RESUME and any(Path(x).name == "wk.py" and args[i+1:i+2] in
                 (["start"], ["begin"]) for i, x in enumerate(args)), "意外的 --apply")

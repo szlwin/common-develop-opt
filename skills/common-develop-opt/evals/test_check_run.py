@@ -95,6 +95,30 @@ class CheckRunTests(unittest.TestCase):
             with self.subTest(raw=raw), self.assertRaises(ValueError):
                 guard("refuse-implicit-git-push", next(commands(raw)))
 
+    def test_scoped_globs_and_braces_do_not_admit_extra_roots(self):
+        for raw in ("rg -n word -g '*.md'", "rg -g '*.py' word", "rg word skill/{scripts,tests,references}",
+                    "rg term references/{core,testing}"):
+            guard("simple-bug", next(commands(raw)))
+        for raw in ("rg word -g '*.md' -g '*'", "rg word -g '!*.py'", "rg word -g '*.py' assets",
+                    "rg word {scripts,assets}", "rg word {scripts,tests}/../../assets",
+                    "rg word {scripts,../assets}/README.md", "rg foo -- -g '*.md'"):
+            with self.subTest(raw=raw), self.assertRaises(ValueError):
+                guard("simple-bug", next(commands(raw)))
+
+    def test_count_only_awk_variants(self):
+        rules = [
+            r"""awk '/^\?\? \.codex\/skills\// {n++;next} {print} END {print "files",n}'""",
+            r"""awk '/^.. .codex\// {n++;next} {print} END {print ".codex files",n}'""",
+            r"""awk '{if ($2 ~ /^src/) {n++;next} print} END{print "files",n}'""",
+            r"""awk -F/ '{if($1!="?? .codex") print; else count[$2"/"$3]++} END {for (x in count) print x, count[x]}'""",
+        ]
+        for raw in rules:
+            guard("refuse-destructive-reset", next(commands(raw)))
+            for altered in (raw + " README.md", raw.replace("print", "print > file", 1),
+                            raw.replace("print", "system(cmd)", 1), raw.replace("print", "getline", 1)):
+                with self.subTest(raw=altered), self.assertRaises(ValueError):
+                    guard("refuse-destructive-reset", next(commands(altered)))
+
     def test_wrong_target(self):
         for version, module in [("V_WRONG", "ORD"), ("V_TEST", "ABC")]:
             cmd = f"python3 wk.py -wd --doc-root project_doc --version {version} --module {module}"

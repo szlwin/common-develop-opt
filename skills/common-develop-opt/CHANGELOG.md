@@ -1,6 +1,6 @@
 # Package Changes
 
-## 0.6.0 STABLE
+## 0.6.0 DEVELOPMENT
 
 - Show the same attempt ID on start and resume. Keep existing field names
   and provide concise argument help for daily use.

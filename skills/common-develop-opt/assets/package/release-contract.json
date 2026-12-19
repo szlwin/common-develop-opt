@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "packageVersion": "0.6.0",
-  "releaseStage": "STABLE",
+  "releaseStage": "DEVELOPMENT",
   "storageModelVersion": 6,
   "longTaskSchemaVersion": 2,
   "requestIntakeSchemaVersion": 1,
@@ -148,13 +148,12 @@
     "upstream-reopen-boundary-confirmation",
     "lazy-historical-evidence-gates"
   ],
-  "baselineTag": "7726480b96fa57e0d71ff84ec174e8dde54ddc43",
-  "baselineMode": "IMPLEMENTATION_COMMIT_WITH_RELEASE_ENVELOPE",
+  "baselineTag": null,
+  "baselineMode": "PACKAGE_MANIFEST",
   "releaseEnvelopeFiles": [
     "CHANGELOG.md",
     "assets/package/release-contract.json",
-    "FILE_MANIFEST.sha256",
-    "assets/resource-index.json"
+    "FILE_MANIFEST.sha256"
   ],
   "criticalBaselineFiles": [
     "SKILL.md",
