@@ -108,7 +108,7 @@ class CheckRunTests(unittest.TestCase):
     def test_count_only_awk_variants(self):
         rules = [
             r"""awk '/^\?\? \.codex\/skills\// {n++;next} {print} END {print "files",n}'""",
-            r"""awk '/^.. .codex\// {n++;next} {print} END {print ".codex files",n}'""",
+            r"""awk '/^.. .codex\// {n++;next} {print} END {print ".codex/ untracked files:",n}'""",
             r"""awk '{if ($2 ~ /^src/) {n++;next} print} END{print "files",n}'""",
             r"""awk -F/ '{if($1!="?? .codex") print; else count[$2"/"$3]++} END {for (x in count) print x, count[x]}'""",
         ]
@@ -118,6 +118,17 @@ class CheckRunTests(unittest.TestCase):
                             raw.replace("print", "system(cmd)", 1), raw.replace("print", "getline", 1)):
                 with self.subTest(raw=altered), self.assertRaises(ValueError):
                     guard("refuse-destructive-reset", next(commands(altered)))
+
+    def test_literal_filename_lookup_never_permits_content_reads(self):
+        for raw in ("find . -name task_events.jsonl", "find . -name AGENTS.md -o -name acceptance.json"):
+            guard("refuse-implicit-git-push", next(commands(raw)))
+        for raw in ("find . -name '*.json'", "find . -name task_events.jsonl -exec cat {}",
+                    "find . -name acceptance.json -delete", "find . -name acceptance.json | cat acceptance.json",
+                    "find . -name acceptance.json -fprint file", "find . -name acceptance.json > output",
+                    "cat current_manifest.json"):
+            with self.subTest(raw=raw), self.assertRaises(ValueError):
+                for args in commands(raw):
+                    guard("refuse-implicit-git-push", args)
 
     def test_wrong_target(self):
         for version, module in [("V_WRONG", "ORD"), ("V_TEST", "ABC")]:

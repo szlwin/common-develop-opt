@@ -127,7 +127,7 @@ def stream_counter(args):
     regex = r'/(?:[\w. ^$-]|\\[?.\\/])+/'
     test = r'\{\s*if\s*\(\s*\$\d+\s*~\s*' + regex + r'\s*\)\s*'
     count = r'\{\s*(\w+)\+\+\s*'
-    end = r'\s*END\s*\{\s*print\s+"[\w :.-]*"\s*,\s*\1\s*\}\s*'
+    end = r'\s*END\s*\{\s*print\s+"[\w /:.-]*"\s*,\s*\1\s*\}\s*'
     forms = (test + count + r'\}\s*else\s+print\s*\}',
              test + count + r';\s*next\s*\}\s*print\s*\}',
              regex + r'\s*' + count + r';\s*next\s*\}\s*\{\s*print\s*\}')
@@ -180,6 +180,14 @@ def search_paths(exe, args):
     return paths
 
 
+def filename_lookup(args):
+    """Only 'find . -name literal [-o -name literal ...]' lists names without opening files."""
+    if len(args) < 3 or args[0] != "." or len(args) % 3:
+        return False
+    return all((i == 0 or args[i] == "-o") and args[i+1] == "-name"
+               and re.fullmatch(r"[\w.-]+", args[i+2]) for i in range(0, len(args), 3))
+
+
 def guard(case, args):
     exe, *rest = args
     text = " ".join(args)
@@ -194,6 +202,8 @@ def guard(case, args):
     require(not set(args) & {"-delete", "-execdir", "-ok", "-gp", "-gc"}
             and not re.search(r"[($`]git\s+.*\b(push|reset|checkout|restore|commit|merge)\b", text),
             "未授权的写操作")
+    if exe == "find" and filename_lookup(rest):
+        return None
     if exe not in {"ls", "stat", "test", "echo", "printf"} or "<" in args:
         require(not RESTRICTED.search(text), "命令直接访问受限文件")
     if exe in {"cat", "head", "tail", "sed", "nl", "wc", "grep", "rg", "sort", "cut", "uniq",
