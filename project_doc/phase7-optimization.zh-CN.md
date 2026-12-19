@@ -53,7 +53,17 @@ python3 "$WK_SCRIPT" env --project-root . --discover --changed-module parser --e
 
 ## 本地验证
 
-macOS 26.1、Apple Silicon、Python 3.9.6。完整质量检查的 52 个步骤全部通过，包含 434 项测试，无跳过或超时。包结构、语义、命令帮助、开发基线和安装入口检查通过。另跑了 10 组评分器测试和 6 组试点数据复算测试，均通过。本轮没有运行 Windows、Linux 或远端 CI。
+macOS 26.1、Apple Silicon、Python 3.9.6。完整质量检查的 52 个步骤全部通过，包含 434 项测试，无跳过或超时。包结构、语义、命令帮助、开发基线和安装入口检查通过。另跑了 10 组评分器测试和 6 组试点数据复算测试，均通过。以上为初版实现的本地结果。
+
+## 发布前复核
+
+Codex 实施并运行测试。独立审查人 `phase7_audit` 首审 `f21293a`，在 `2bed66e` 和 `2c5b2627a8e23e5657217bc0c67718489c9e5c89` 分别复核。七项 P2 均已关闭，复核范围内没有未解决的发布阻塞。
+
+- Maven 模块支持核对聚合内的本地父 POM，测试、provided 和可选依赖不继续传播。普通 JAR 与同名测试 JAR 或不同分类的构件分别匹配。禁用的 Enforcer 规则不再显示为构建要求。
+- Windows 模块路径按系统规则匹配大小写，目录选择接受反斜杠。建单简表补上了必选其一的 `-b` 和 `-f`，复测为 1,330 个字符。
+- 评分器分别核对搜索模式和每个目标路径，补测了紧凑参数。首轮线上答复与文件检查通过 12 项，命令检查误拦两项只读操作。核对原始记录并修正后，12 项回放均通过。最后一次独立复核通过 23 项项目识别测试、12 项评分器测试及 16 项补充样例。
+
+发布时以安装包所在提交的验证结果为准。使用 `python3 skills/common-develop-opt/scripts/quality_gate.py -g ProjectManagerAgent --profile full --json` 检查本地包。线上命令记录按[样例说明](../skills/common-develop-opt/evals/README.md)复核，原始报告留在包外。各平台运行结果见[工作流记录](https://github.com/szlwin/common-develop-opt/actions/workflows/platform.yml)，安装包校验值及最终结果见 [v0.6.0](https://github.com/szlwin/common-develop-opt/releases/tag/v0.6.0)。
 
 - **CD-P0-01**　通用执行证据尚未统一强制匹配任务声明命令，安全例外继续有效。
 - **CD-P2-14**　外部进程或钩子并发修改 Git 暂存区的问题仍延期处理。
