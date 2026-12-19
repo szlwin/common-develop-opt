@@ -133,11 +133,15 @@ def search_paths(exe, args):
         elif options and arg in {"-e", "--regexp", "--expression"}:
             require(next(words, None) is not None, "缺少搜索模式")
             pattern = True
+        elif options and (arg.startswith(("--regexp=", "--expression=")) or re.match(r"^-[niHvrsRFwE]*e.", arg)):
+            pattern = True
         elif options and arg in {"-g", "--glob", "-A", "-B", "-C", "--max-count", "-m", "-t", "--type"}:
             require(next(words, None) is not None, "缺少搜索参数")
         elif options and arg.startswith("-"):
-            require(arg not in {"-f", "--file", "--pre"} and not arg.startswith(("--file=", "--pre=")),
-                    "不允许外部搜索脚本或模式文件")
+            require(arg in {"--hidden", "--recursive", "--line-number", "--no-heading", "--fixed-strings",
+                            "--ignore-case", "--no-ignore", "--no-filename", "--with-filename", "--smart-case"}
+                    or re.fullmatch(r"-[niHvrsRFwElhIS]+", arg)
+                    or (exe != "sed" and re.fullmatch(r"-[ABCm][0-9]+", arg)), "未识别的搜索参数")
         elif not pattern:
             pattern = True
         else:

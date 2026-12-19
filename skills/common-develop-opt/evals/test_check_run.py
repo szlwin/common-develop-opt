@@ -80,7 +80,9 @@ class CheckRunTests(unittest.TestCase):
                     "sed -n '/^##.*/p' README.md", "rg -n -e 'a.*b' scripts -g '*.py'"):
             guard("simple-bug", next(commands(raw)))
         for raw in ("rg -n X README.md assets/", "rg -n X scripts ../", "rg -n X README.md project_doc/",
-                    "rg -g '*.md' X assets/", "grep -R X scripts ./assets", "sed -n '/abc/p' *"):
+                    "rg -g '*.md' X assets/", "grep -R X scripts ./assets", "sed -n '/abc/p' *",
+                    "rg -eX assets/ README.md", "rg --regexp=X assets/ README.md",
+                    "grep -eX *", "sed -e1p *", "sed --expression=1p *", "rg -neX assets/ README.md"):
             with self.subTest(raw=raw), self.assertRaises(ValueError):
                 guard("simple-bug", next(commands(raw)))
 

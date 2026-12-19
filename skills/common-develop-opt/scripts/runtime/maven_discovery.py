@@ -54,6 +54,16 @@ def _coordinates(node):
     return tuple(_text(node, key) for key in ("groupId", "artifactId", "version"))
 
 
+def _dependencies(nodes):
+    # Maven inheritance distinguishes the main JAR from test JARs and classifiers.
+    result = {}
+    for dep in nodes:
+        group, artifact, version = _coordinates(dep)
+        key = (group, artifact, _text(dep, "type") or "jar", _text(dep, "classifier"))
+        result[key] = (version, _text(dep, "scope"), _text(dep, "optional"))
+    return result
+
+
 def module(project):
     """Retain only facts needed to match local consumers."""
     parent = project.find("{*}parent")
@@ -63,11 +73,8 @@ def module(project):
         "id": (group or parent_id[0], artifact, version or parent_id[2]),
         "parent": parent_id, "properties": _properties(project),
         "relative": (parent.findtext("{*}relativePath", "../pom.xml") or "").strip() if parent is not None else "",
-        "managed": {_coordinates(dep)[:2]: (_text(dep, "version"), _text(dep, "scope"), _text(dep, "optional"))
-                    for dep in project.findall("{*}dependencyManagement/{*}dependencies/{*}dependency")
-                    if _text(dep, "type") in ("", "jar") and not _text(dep, "classifier")},
-        "deps": [(_coordinates(dep), _text(dep, "scope"), _text(dep, "optional"))
-                 for dep in project.findall("{*}dependencies/{*}dependency")],
+        "managed": _dependencies(project.findall("{*}dependencyManagement/{*}dependencies/{*}dependency")),
+        "deps": _dependencies(project.findall("{*}dependencies/{*}dependency")),
     }
 
 
@@ -95,11 +102,11 @@ def _settings(source, modules, local_paths, unknowns):
     for key in reversed(chain):
         properties.update(modules[key]["properties"])
         managed.update(modules[key]["managed"])
-        for coords, scope, optional in modules[key]["deps"]:
-            dependencies[coords[:2]] = (coords, scope, optional, key)
+        for identity, attributes in modules[key]["deps"].items():
+            dependencies[identity] = (*attributes, key)
     group, _, version = modules[chain[0]]["id"]
     properties.update({"project.groupId": group, "project.version": version})
-    return properties, managed, dependencies.values()
+    return properties, managed, dependencies.items()
 
 
 def impact(modules, parents, changed, unknowns, excluded):
@@ -135,15 +142,16 @@ def impact(modules, parents, changed, unknowns, excluded):
     edges = defaultdict(list)
     for source in local:
         properties, managed, dependencies = settings[source]
-        for coords, scope, optional, declaration in dependencies:
-            pair = tuple(_expand(x, properties) for x in coords[:2])
+        for identity, (version, scope, optional, declaration) in dependencies:
+            resolved = tuple(_expand(x, properties) for x in identity)
+            pair = resolved[:2]
             if not all(pair):
                 unknowns.append({"source": source, "reason": "依赖坐标无法静态解析"})
                 continue
             if pair not in pairs:
                 continue
-            default_version, default_scope, default_optional = managed.get(pair, ("", "", ""))
-            version = _expand(coords[2] or default_version, properties)
+            default_version, default_scope, default_optional = managed.get(resolved, ("", "", ""))
+            version = _expand(version or default_version, properties)
             scope = _expand(scope or default_scope or "compile", properties)
             optional = _expand(optional or default_optional or "false", properties).lower()
             if optional not in {"true", "false"}:
@@ -164,9 +172,12 @@ def impact(modules, parents, changed, unknowns, excluded):
                 continue
             target = folders[source]
             route = path + [target]
-            candidates.setdefault(target, {"module": target, "path": route,
-                                           "source": declaration, "scope": scope, "optional": optional})
-            if scope in {"runtime", "compile"} and optional == "false" and source not in expanded:
+            propagate = scope in {"runtime", "compile"} and optional == "false"
+            existing = candidates.get(target)
+            if not existing or (propagate and source not in expanded and len(route) == len(existing["path"])):
+                candidates[target] = {"module": target, "path": route, "source": declaration,
+                                      "scope": scope, "optional": optional}
+            if propagate and source not in expanded:
                 expanded.add(source)
                 queue.append((source, route))
     # Apply owner decisions after traversal. Excluding an application must not

@@ -343,3 +343,19 @@ class ProjectDiscoveryTests(unittest.TestCase):
         report = self.cli("--discover", "--changed-module", r"libs\parser", "--exclude-module", "./api", "--json")
         self.assertEqual(["api"], [r["module"] for r in report["moduleImpact"]["excluded"]])
         self.assertIn("client", {r["module"] for r in report["moduleImpact"]["needsConfirmation"]})
+
+    def test_test_jar_or_classifier_does_not_hide_main_jar(self):
+        self.reactor()
+        pom = self.root / "api/pom.xml"
+        original = pom.read_text(encoding="utf-8")
+        for detail in ("<type>test-jar</type>", "<classifier>tests</classifier>"):
+            for first in (True, False):
+                test_dep = ("<dependency><groupId>sample</groupId><artifactId>parser</artifactId>"
+                            f"<version>1</version>{detail}<scope>test</scope></dependency>")
+                text = (original.replace("<dependencies>", "<dependencies>" + test_dep) if first
+                        else original.replace("</dependencies>", test_dep + "</dependencies>"))
+                pom.write_text(text, encoding="utf-8")
+                report = self.cli("--discover", "--changed-module", "parser", "--json")
+                rows = {r["module"]: r for r in report["moduleImpact"]["needsConfirmation"]}
+                self.assertEqual("compile", rows["api"]["scope"])
+                self.assertEqual(["parser", "api", "client"], rows["client"]["path"])
