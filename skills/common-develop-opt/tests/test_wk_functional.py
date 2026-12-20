@@ -388,6 +388,49 @@ class NativeBootstrapTests(unittest.TestCase):
         self.assertFalse(plan.exists())
         self.assertEqual(before, {p: p.read_bytes() for p in self.task.rglob("*") if p.is_file()})
 
+    def test_legacy_intake_requires_explicit_repair_then_resumes_one_attempt(self):
+        created = self.start()
+        plan = self.task / "task_plan.json"
+        plan.unlink()  # Old intake saved the request and ledger without an entry plan.
+        ledger = self.task / "task_events.jsonl"
+        before = ledger.read_bytes()
+        owner = "RequirementConfirmationAgent"
+        args = ["begin", "-g", owner, "--task-dir", str(self.task), "--apply"]
+        code, blocked, _, _ = run_wk(args)
+        self.assertEqual(2, code)
+        self.assertEqual("TASK_ID_REQUIRED", blocked["reasonCode"])
+        self.assertIn("init --reuse", blocked["message"])
+        self.assertIn("恢复原计划", blocked["message"])
+        self.assertEqual([], blocked["actionPlan"])
+        self.assertFalse(plan.exists())
+        self.assertEqual(before, ledger.read_bytes())
+
+        repair = self.reuse()
+        self.assertEqual(0, repair.returncode, repair.stderr)
+        self.assertEqual(before, ledger.read_bytes())
+        code, status, _, err = run_wk(["status", "--summary", "--task-dir", str(self.task)])
+        self.assertEqual(0, code, err)
+        self.assertEqual(created["targetId"], status["targetId"])
+        code, preview, _, err = run_wk(args[:-1])
+        self.assertEqual(0, code, err)
+        self.assertEqual(owner, preview["requiredAgent"])
+        task_id = preview["taskId"]
+        self.assertTrue(task_id)
+        code, started, _, err = run_wk(args)
+        self.assertEqual(0, code, err)
+        self.assertFalse(started["resumed"])
+        self.assertEqual(task_id, started["taskId"])
+        attempt = started["attempt"]["attemptId"]
+        running = ledger.read_bytes()
+        for _ in range(2):
+            code, resumed, _, err = run_wk(args)
+            self.assertEqual(0, code, err)
+            self.assertTrue(resumed["resumed"])
+            self.assertEqual(task_id, resumed["taskId"])
+            self.assertEqual(attempt, resumed["attempt"]["attemptId"])
+            self.assertEqual(attempt, resumed["attempt"]["attempt_id"])
+            self.assertEqual(running, ledger.read_bytes())
+
     def test_missing_plan_does_not_advertise_invalid_executable_command(self):
         self.start()
         (self.task / "task_plan.json").unlink()

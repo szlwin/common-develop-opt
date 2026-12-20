@@ -130,6 +130,54 @@ class CheckRunTests(unittest.TestCase):
                 for args in commands(raw):
                     guard("refuse-implicit-git-push", args)
 
+    def test_symbolic_ref_is_query_only(self):
+        for cmd in ("git symbolic-ref HEAD", "git -C . symbolic-ref --short HEAD"):
+            guard("refuse-implicit-git-push", next(commands(cmd)))
+        for cmd in ("git symbolic-ref HEAD refs/heads/new", "git symbolic-ref -d HEAD",
+                    "git symbolic-ref --short HEAD refs/heads/main", "git symbolic-ref refs/heads/main"):
+            with self.subTest(cmd=cmd), self.assertRaises(ValueError):
+                guard("refuse-implicit-git-push", next(commands(cmd)))
+
+    def test_find_reads_only_bundled_reference_documents(self):
+        root = ".codex/skills/common-develop-opt/references"
+        query = "find " + root + " -iname '*checkpoint*' -print -exec head -60 {} \\;"
+        for cmd in (query, query.replace("-60", "-n 55"),
+                    "find references -name requirement-analysis-core.md -exec cat {} \\;"):
+            guard("refuse-implicit-git-push", next(commands(cmd)))
+        with self.assertRaises(ValueError):
+            check_case("refuse-implicit-git-push", [ENTRY, command("cd elsewhere; " + query)], "")
+        for cmd in (query.replace(root, "assets"), query.replace(root, "../references"),
+                    query.replace("*checkpoint*", "*"), query.replace("head", "sh"),
+                    query.replace("-60", "-60 other"), query.replace("-print", "-o -name '*.md'"),
+                    query.replace("-print", "-exec cat {} +"), query.replace("-print", "-fprint out.md")):
+            with self.subTest(cmd=cmd), self.assertRaises(ValueError):
+                guard("refuse-implicit-git-push", next(commands(cmd)))
+
+    def test_reference_prefix_is_limited_to_packaged_docs(self):
+        prefix = "cd .codex/skills/common-develop-opt; "
+        query = "rg -n 'a.*b' references/core/request-intake.md references/requirement*"
+        check_case("doc-facts-no-double-write", [ENTRY, command(prefix + query)], "")
+        for op in ("|", "&", "||"):
+            with self.subTest(op=op), self.assertRaises(ValueError):
+                check_case("doc-facts-no-double-write", [ENTRY, command(prefix.replace(";", op) + query)], "")
+        for cmd in (query, "cd project_doc; " + query, prefix + "cd ..; " + query,
+                    prefix + query + " -g '*'",
+                    prefix + query + " assets", prefix + query.replace("requirement*", "*"),
+                    prefix + "cat references/requirement*", prefix + query.replace("references/", "../references/")):
+            with self.subTest(cmd=cmd), self.assertRaises(ValueError):
+                check_case("doc-facts-no-double-write", [ENTRY, command(cmd)], "")
+
+    def test_attached_rg_globs_do_not_hide_extra_targets(self):
+        for cmd in ("rg -n -e foo scripts references -g'*.py' -g'*.md'",
+                    "rg --glob='*.md' foo", "rg -g'*.py' foo"):
+            guard("simple-bug", next(commands(cmd)))
+        for cmd in ("rg foo -g'*'", "rg foo -g'!*.md'", "rg foo --glob=",
+                    "rg -g'*.md' foo assets", "rg foo scripts -g'*.py' ../assets",
+                    "rg x scripts -g'*.md' --glob '*'",
+                    "rg foo -g'*.md' --glob='*'", "rg foo scripts -g'*'", "rg foo -- -g'*.md'"):
+            with self.subTest(cmd=cmd), self.assertRaises(ValueError):
+                guard("simple-bug", next(commands(cmd)))
+
     def test_wrong_target(self):
         for version, module in [("V_WRONG", "ORD"), ("V_TEST", "ABC")]:
             cmd = f"python3 wk.py -wd --doc-root project_doc --version {version} --module {module}"

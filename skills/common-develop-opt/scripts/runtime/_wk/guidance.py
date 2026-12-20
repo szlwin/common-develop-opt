@@ -19,7 +19,7 @@ def missing_selector(choices, *, action="begin"):
     message = ("请从本次返回的任务中核对编号和负责人，用 --task-id 指定。仅在任务已变化时再查 wk status。"
                "如有疑问，请 ProjectManagerAgent 核对任务计划。" if choices else
                "当前阶段没有可用的任务编号。请 ProjectManagerAgent 核对并补齐本阶段的任务计划，"
-               "再用 wk status 查看任务编号和负责人。")
+               "再用 wk status 查看任务编号和负责人。若旧单缺少计划，尚未执行时可核实后用 long_task.py init --reuse 补回入口任务。已有执行记录时请恢复原计划。")
     return dict(action=action, status="BLOCKED", reasonCode="TASK_ID_REQUIRED", message=message,
                 requiredAgent="ProjectManagerAgent", requiredInputs=["TASK_ID"], taskChoices=choices,
                 actionPlan=[], repairPlan=[], recommendedCommand="", nextCommand={})

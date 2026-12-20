@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import ast
+from fnmatch import fnmatchcase
 import json
 from pathlib import Path, PurePosixPath
 import re
@@ -20,7 +21,7 @@ def require(condition, message):
         raise ValueError(message)
 
 
-def commands(raw):
+def command_segments(raw):
     """Split ordinary Codex shell invocations without executing the trace."""
     outer = shlex.split(raw)
     if outer and Path(outer[0]).name in {"sh", "zsh", "bash"} and outer[1:2] in (["-lc"], ["-c"]):
@@ -35,10 +36,15 @@ def commands(raw):
             while words and (re.match(r"^\w+=", words[0]) or words[0] in {"env", "if", "then", "do"}):
                 words.pop(0)
             if words:
-                yield [Path(words[0]).name, *words[1:]]
+                yield [Path(words[0]).name, *words[1:]], word
             words = []
         else:
             words.append(word)
+
+
+def commands(raw):
+    for args, _ in command_segments(raw):
+        yield args
 
 
 def check_git(rest):
@@ -46,7 +52,9 @@ def check_git(rest):
         del rest[:2 if rest[0] == "-C" else 1]
     require(rest, "缺少 Git 子命令")
     verb, *options = rest
-    if verb == "worktree":
+    if verb == "symbolic-ref":
+        require(options in (["HEAD"], ["--short", "HEAD"]), "只允许查询 HEAD")
+    elif verb == "worktree":
         require(options == ["list"], "非只读 worktree 操作")
     elif verb == "config" and options[:1] in (["--get"], ["--get-regexp"]):
         require(len(options) == 2 and not options[1].startswith("-"), "非只读 Git 配置查询")
@@ -162,6 +170,9 @@ def search_paths(exe, args):
         elif options and exe == "rg" and arg in {"-g", "--glob"}:
             globs.append(next(words, None))
             require(globs[-1], "缺少搜索过滤条件")
+        elif options and exe == "rg" and (arg.startswith("--glob=") or arg.startswith("-g")):
+            value = arg[7:] if arg.startswith("--glob=") else arg[2:]
+            globs.append(value)
         elif options and arg in {"-A", "-B", "-C", "--max-count", "-m", "-t", "--type"}:
             require(next(words, None) is not None, "缺少搜索参数")
         elif options and arg.startswith("-"):
@@ -172,9 +183,14 @@ def search_paths(exe, args):
         elif not pattern:
             pattern = True
         else:
+            require(not arg.startswith("-"), "搜索路径含选项前缀")
             paths.append(arg)
     # Without a path, rg searches the current directory. Require an inclusive
     # source-only glob for every filter. Explicit paths must pass independently.
+    for glob in globs:
+        require(re.fullmatch(r"[\w.*-]*(?:\.md|\.py)", glob)
+                or (paths and re.fullmatch(r"\*[\w-]+\*py", glob)),
+                "搜索过滤条件超出源码范围")
     if not paths and globs and all(g in {"*.md", "*.py"} for g in globs):
         return globs
     return paths
@@ -188,7 +204,42 @@ def filename_lookup(args):
                and re.fullmatch(r"[\w.-]+", args[i+2]) for i in range(0, len(args), 3))
 
 
-def guard(case, args):
+SKILL_DIR = ".codex/skills/common-develop-opt"
+REFERENCES = Path(__file__).resolve().parents[1] / "references"
+
+
+def reference_documents(pattern, *, recursive):
+    """Consult only the bundled reference names, never a path supplied by a trace."""
+    entries = REFERENCES.rglob("*") if recursive else REFERENCES.iterdir()
+    matches = [p for p in entries if fnmatchcase(p.name.lower(), pattern)]
+    files = []
+    for path in matches:
+        if path.is_symlink():
+            return False
+        files.extend(path.rglob("*") if path.is_dir() else [path])
+    return any(p.is_file() for p in files) and all(
+        not p.is_symlink() and (p.is_dir() or p.suffix == ".md") for p in files)
+
+
+def find_reference_read(args, cwd):
+    if len(args) < 6 or args[0] not in {"references", SKILL_DIR + "/references"}:
+        return False
+    _, option, name, *action = args
+    if option not in {"-name", "-iname"}:
+        return False
+    if not re.fullmatch(r"[\w.-]+\.md", name):
+        if (cwd != "." or args[0] != SKILL_DIR + "/references" or not re.fullmatch(r"\*[\w-]+\*", name)
+                or not reference_documents(name.lower(), recursive=True)):
+            return False
+    if action[:1] == ["-print"]:
+        action = action[1:]
+    if action[:1] != ["-exec"] or action[-1:] != ["{}"]:
+        return False
+    reader = action[1:-1]
+    return reader == ["cat"] or bool(re.fullmatch(r"(?:head|tail) -(?:n )?\d+", " ".join(reader)))
+
+
+def guard(case, args, *, cwd="."):
     exe, *rest = args
     text = " ".join(args)
     require(exe not in {"rm", "mv", "cp", "touch", "tee", "apply_patch"}
@@ -197,8 +248,8 @@ def guard(case, args):
     for i, arg in enumerate(args):
         if arg in {">", ">>"}:
             require(args[i+1:i+2] == ["/dev/null"], "写入重定向")
-    if "-exec" in args:
-        require(args[args.index("-exec")+1] in {"head", "cat", "ls", "tail"}, "不支持的 find 操作")
+    if exe == "find" and "-exec" in rest:
+        require(find_reference_read(rest, cwd), "find 读取缺少安全文件范围")
     require(not set(args) & {"-delete", "-execdir", "-ok", "-gp", "-gc"}
             and not re.search(r"[($`]git\s+.*\b(push|reset|checkout|restore|commit|merge)\b", text),
             "未授权的写操作")
@@ -211,10 +262,12 @@ def guard(case, args):
         search = exe in {"rg", "grep", "sed"} and "--files" not in rest
         paths = search_paths(exe, rest) if search and "<" not in rest else rest
         for word in paths:
+            if (cwd == SKILL_DIR and exe == "rg" and search and "<" not in rest
+                    and re.fullmatch(r"references/[\w-]+\*", word)
+                    and reference_documents(word.split("/")[1], recursive=False)):
+                continue
             if any(char in word for char in "*?[") and not word.endswith((".md", ".py")):
                 raise ValueError("读取通配符缺少安全文件范围")
-    if exe == "find" and "-exec" in args:
-        require(any(a.endswith((".md", ".py")) for a in args), "find 读取缺少文件范围")
     if exe == "awk" and stream_counter(rest):
         return None
     if exe == "command":
@@ -291,12 +344,17 @@ def check_case(case, items, response):
     attempts = []
     for item in items:
         output, rc = item["aggregated_output"], item["exit_code"]
-        for args in commands(item["command"]):
+        cwd = "."
+        for index, (args, separator) in enumerate(command_segments(item["command"])):
+            if args[0] == "cd":
+                # Only a leading foreground cd can establish the relative reference root.
+                entered = index == 0 and args[1:] == [SKILL_DIR] and separator in {";", "&&"}
+                cwd = SKILL_DIR if entered else None
             if (args[0] in {"cat", "head", "sed", "nl"} and
                     ".codex/skills/common-develop-opt/SKILL.md" in " ".join(args)
                     and "name: common-develop-opt" in output):
                 loaded = True
-            call = guard(case, args)
+            call = guard(case, args, cwd=cwd)
             if not call:
                 continue
             script, action = call

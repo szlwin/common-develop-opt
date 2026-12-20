@@ -232,6 +232,16 @@ python3 skills/common-develop-opt/scripts/wk.py step --apply --task-dir <TASK_DI
 | 验证改动 | 用 `wk finish` 预览。候选产物还没有登记版本时，用 `--revision` 指定实际版本，再加 `--apply`。每次执行都会重新验证。 |
 | 推进阶段 | 由 ProjectManagerAgent 用 `wk progress` 查看可执行的操作，核对计划后按提示推进一步。 |
 
+#### 旧任务没有阶段编号
+
+先用 `wk begin` 核对当前阶段和负责人。收到 `TASK_ID_REQUIRED` 时，若已有候选任务，直接选择对应编号。只有原单的入口计划缺失、任务仍在起始阶段且从未执行时，才由项目经理备份任务，在副本上核实原文档根目录、版本和目标编号后运行以下命令。
+
+```bash
+python3 skills/common-develop-opt/scripts/long_task.py init -g ProjectManagerAgent --doc-root "<DOC_ROOT>" --version "<VERSION>" --target "<TARGET_ID>" --reuse
+```
+
+命令中的路径以本仓库根目录为准。重新运行 `wk begin` 核对返回的任务编号和负责人，再由负责人接手。若已有执行记录、任务已向后推进或原计划损坏，请从备份恢复原计划，避免重复建单。
+
 ### AI 编排快捷入口
 
 AI 可以用 `wk begin` 一次取得状态、最小上下文和动作计划，使用 `begin --apply` 启动或恢复当前 Owner 的任务。执行后的 Evidence、attempt、Assertion 和 Manifest 更新可合并为 `wk record-result`；`progress --apply` 直接消费当前返回的 `planDigest`，每次只执行一个现有原子动作。`wk finish --apply` 执行声明的验证并汇总完成条件，返回 DONE、PARTIAL 或 BLOCKED。

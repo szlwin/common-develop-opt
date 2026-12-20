@@ -1,5 +1,14 @@
 # Package Changes
 
+## 0.6.1 DEVELOPMENT
+
+- Recognize read-only HEAD lookups, searches of bundled documentation,
+  source filters and explicit refusals to close an owner's own finding.
+- Explain when a missing entry plan can be recovered. Test explicit recovery
+  and repeated handoff without duplicating attempts.
+- Runtime compatibility 1.0 and storage model 6 remain unchanged. CD-P0-01
+  remains a security exception and CD-P2-14 remains deferred.
+
 ## 0.6.0 STABLE
 
 - Show the same attempt ID on start and resume. Keep existing field names
