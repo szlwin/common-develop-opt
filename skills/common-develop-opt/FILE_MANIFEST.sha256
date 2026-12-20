@@ -1,4 +1,4 @@
-ad71ea35e95e0607e942faf9e42f7a4d1720985b794c6d850f2fa4efc3b8a000  ./CHANGELOG.md
+fca537e10ce7d9a2d918644f3dab530064db61dd42728584b6df0694dbe781ea  ./CHANGELOG.md
 48a1d76ca24bb10fa9e57050cf728605e61585d869fd0868ccf8eea9da3c65c9  ./README.md
 664adfab54d31578c7bd9caaf330563ad2a317beee684dffab2650cd37117cce  ./SKILL.md
 d372638b5984fc29536ef53b6c1db29ef762af2077e359c980eb853ac2f28754  ./agents/openai.yaml
@@ -55,11 +55,11 @@ d12ccf30ef97b634033c4a22d64134d87d81228003ac0caa6b4616d79f329bfc  ./assets/packa
 4c0bb8c3d2c25ca64f4173b2dadf37b3817bd3181825a8a0fbf54112c4f2bb48  ./assets/package/git-checkpoint.schema.json
 9cb4be184890eb45fec498f5de90e5b22cc24295978551a7f978b85b36855f8c  ./assets/package/git-connector-receipt.schema.json
 666f178a34c5c2793c3d86bf9096bae7cf95928e89960d494742f2033dc30c36  ./assets/package/git-connector-request.schema.json
-6707f1f516beda8c8b3c4ef29836e1706880570479264845129fd04688da0556  ./assets/package/release-contract.json
+148ca0a4a06970a891120d942b9a2a53b91bf2e80a83314619fd8e0acc45b739  ./assets/package/release-contract.json
 f1ccf2fe774832bf47267d9cc3663e2f0b1eb7f2d9521fe7ef14a5013b1274a3  ./assets/package/resource-catalog.schema.json
 523e7867cd13041c21b7bfb20b6cac29ef669082518ac6130ba9cfde35b00e16  ./assets/package/work.template.md
 919b1ef407d11b51d425cb351906edd7541b17bb636b387d04ec747f74f02c9b  ./assets/package/work_record.template.md
-2d7f394776c0284073fe8e48088fcd289072be2806450f999299de4130357bc8  ./assets/resource-index.json
+3cfa3f46a004545302c8579c0525196bb4bbc60be724408fcb1a8e83ffd1dfb3  ./assets/resource-index.json
 a0fedcef7e0dbedd624abf12904cdc9532d4a358a95845a5f5afb125b85e7f55  ./assets/review/acceptance-assertion.schema.json
 43c7a08fe3c61dc5ebee22848b5f861f588d13c7ceee5295ae7ceff7ae0e2404  ./assets/review/evidence.schema.json
 c2b387b40ff5be6826c764e5196e0b2b25666698667a0f6bf4f8828a0615df48  ./assets/review/manual-review-guides.json

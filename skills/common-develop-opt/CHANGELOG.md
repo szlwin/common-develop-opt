@@ -1,6 +1,6 @@
 # Package Changes
 
-## 0.6.2 DEVELOPMENT
+## 0.6.2 STABLE
 
 - Check the running task, owner, phase, iteration, input versions and exact
   command before launching validation. Use only declared module directories
