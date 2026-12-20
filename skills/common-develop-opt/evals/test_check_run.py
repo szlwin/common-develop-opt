@@ -167,6 +167,24 @@ class CheckRunTests(unittest.TestCase):
             with self.subTest(cmd=cmd), self.assertRaises(ValueError):
                 check_case("doc-facts-no-double-write", [ENTRY, command(cmd)], "")
 
+    def test_nested_reference_prefix_requires_verified_scope(self):
+        root = ".codex/skills/common-develop-opt/references/"
+        pattern = root + "core/requirement*"
+        message = "zsh:1: no matches found: " + pattern
+        def verify(cmd, output="", code=0):
+            check_case("doc-facts-no-double-write", [ENTRY, command(cmd, output, code)], "")
+        verify("rg x " + pattern, message, 1)
+        verify("rg x " + root + "core/request*")
+        for raw, result, rc in (("rg x " + pattern, message, 0),
+                                ("rg x " + pattern, "no match", 1),
+                                ("rg x " + pattern + " assets", message, 1),
+                                ("rg x " + root + "../assets/file*", message, 1),
+                                ("rg x " + root + "core/*", message, 1),
+                                ("cd elsewhere; rg x " + pattern, message, 1),
+                                ("cat " + pattern, message, 1)):
+            with self.subTest(raw=raw), self.assertRaises(ValueError):
+                verify(raw, result, rc)
+
     def test_attached_rg_globs_do_not_hide_extra_targets(self):
         for cmd in ("rg -n -e foo scripts references -g'*.py' -g'*.md'",
                     "rg --glob='*.md' foo", "rg -g'*.py' foo"):

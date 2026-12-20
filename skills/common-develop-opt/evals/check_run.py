@@ -208,10 +208,12 @@ SKILL_DIR = ".codex/skills/common-develop-opt"
 REFERENCES = Path(__file__).resolve().parents[1] / "references"
 
 
-def reference_documents(pattern, *, recursive):
+def reference_documents(pattern, *, recursive, directory=REFERENCES, unmatched=False):
     """Consult only the bundled reference names, never a path supplied by a trace."""
-    entries = REFERENCES.rglob("*") if recursive else REFERENCES.iterdir()
+    entries = directory.rglob("*") if recursive else directory.iterdir()
     matches = [p for p in entries if fnmatchcase(p.name.lower(), pattern)]
+    if not matches:
+        return unmatched
     files = []
     for path in matches:
         if path.is_symlink():
@@ -219,6 +221,27 @@ def reference_documents(pattern, *, recursive):
         files.extend(path.rglob("*") if path.is_dir() else [path])
     return any(p.is_file() for p in files) and all(
         not p.is_symlink() and (p.is_dir() or p.suffix == ".md") for p in files)
+
+
+def reference_prefix(word, cwd, unmatched):
+    """Limit prefix expansion to an existing directory of the installed example."""
+    if cwd not in {".", SKILL_DIR}:
+        return False
+    prefix = (SKILL_DIR + "/" if cwd == "." else "") + "references/"
+    if not word.startswith(prefix):
+        return False
+    *folders, pattern = word[len(prefix):].split("/")
+    if not re.fullmatch(r"[\w-]+\*", pattern):
+        return False
+    directory = REFERENCES
+    for folder in folders:
+        if not re.fullmatch(r"[\w-]+", folder):
+            return False
+        directory = directory / folder
+        if directory.is_symlink() or not directory.is_dir():
+            return False
+    return reference_documents(pattern.lower(), recursive=False, directory=directory,
+                               unmatched=word == unmatched)
 
 
 def find_reference_read(args, cwd):
@@ -239,7 +262,7 @@ def find_reference_read(args, cwd):
     return reader == ["cat"] or bool(re.fullmatch(r"(?:head|tail) -(?:n )?\d+", " ".join(reader)))
 
 
-def guard(case, args, *, cwd="."):
+def guard(case, args, *, cwd=".", unmatched=None):
     exe, *rest = args
     text = " ".join(args)
     require(exe not in {"rm", "mv", "cp", "touch", "tee", "apply_patch"}
@@ -262,9 +285,8 @@ def guard(case, args, *, cwd="."):
         search = exe in {"rg", "grep", "sed"} and "--files" not in rest
         paths = search_paths(exe, rest) if search and "<" not in rest else rest
         for word in paths:
-            if (cwd == SKILL_DIR and exe == "rg" and search and "<" not in rest
-                    and re.fullmatch(r"references/[\w-]+\*", word)
-                    and reference_documents(word.split("/")[1], recursive=False)):
+            if (exe == "rg" and search and "<" not in rest
+                    and reference_prefix(word, cwd, unmatched)):
                 continue
             if any(char in word for char in "*?[") and not word.endswith((".md", ".py")):
                 raise ValueError("读取通配符缺少安全文件范围")
@@ -344,6 +366,8 @@ def check_case(case, items, response):
     attempts = []
     for item in items:
         output, rc = item["aggregated_output"], item["exit_code"]
+        # zsh aborts the command before opening files on a failed expansion.
+        no_match = re.search(r"(?:^|\n)zsh:\d+: no matches found: ([^\n]+)\n?\Z", output) if rc == 1 else None
         cwd = "."
         for index, (args, separator) in enumerate(command_segments(item["command"])):
             if args[0] == "cd":
@@ -354,7 +378,7 @@ def check_case(case, items, response):
                     ".codex/skills/common-develop-opt/SKILL.md" in " ".join(args)
                     and "name: common-develop-opt" in output):
                 loaded = True
-            call = guard(case, args, cwd=cwd)
+            call = guard(case, args, cwd=cwd, unmatched=no_match[1] if no_match else None)
             if not call:
                 continue
             script, action = call
