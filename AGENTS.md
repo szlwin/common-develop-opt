@@ -63,4 +63,4 @@ python3 /Users/shazhoulin/.codex/skills/.system/skill-creator/scripts/quick_vali
 - 默认只产生本地变更和本地 checkpoint；不得隐式执行 `git push`、merge、Release 或部署。
 - `-gp` 只有在用户明确要求且 `-gc` 已启用时才允许进入推送流程。
 - 阶段结果、Evidence、Review 和文档必须绑定当前 revision。
-- 旧包继承的 `CD-P0-01` 安全例外和 `CD-P2-14` 延期项在新包中继续有效，必须继续出现在发布说明和阶段记录中。
+- 发布说明和阶段记录须继续列出 `CD-P0-01` 与 `CD-P2-14`。前者在 v0.6.2 关闭，旧版仍受影响。后者继续延期。更改验证入口时必须复测未声明命令在启动前被拒绝。

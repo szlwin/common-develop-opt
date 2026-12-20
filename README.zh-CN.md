@@ -455,7 +455,8 @@ python3 skills/common-develop-opt/scripts/long_task.py help \
 - 不默认执行任意 Shell；自动 Evidence 只执行任务声明的精确验证命令。
 - 不默认写入项目级 API/DB 全量文档；只记录版本增量。
 - 不执行 Git merge、Release、部署或未经明确授权的 push。
-- 当前发布保留 `CD-P0-01` 安全例外；`CD-P2-14` 的外部 Git index 竞争窗口按当前范围暂缓。
+- [v0.6.2](releases/v0.6.2.md) 关闭了 `CD-P0-01`。三个验证入口都核对当前任务声明。项目脚本仍以本机用户权限运行，批准前需审查脚本。
+- `CD-P2-14` 仍延期。提交前请确认其他进程和 Git 钩子没有同时修改暂存区。
 
 ## 验证和维护
 

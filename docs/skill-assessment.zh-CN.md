@@ -117,6 +117,6 @@ Windows 上还要留意[自检报告](../skills/common-develop-opt/scripts/check
 
 </details>
 
-按[维护说明](../AGENTS.md)和[变更记录](../skills/common-develop-opt/CHANGELOG.md)，CD-P0-01 安全例外仍然有效，CD-P2-14 涉及的外部进程并发修改 Git 暂存区问题仍延期处理。扩大试点前应重新评估这两项风险，并在各阶段记录和发布说明中保留最新结论。
+[v0.6.2 发布审查](../project_doc/validation-0.6.2.zh-CN.md#t24-发布审查)确认三个验证入口统一核对任务声明，CD-P0-01 已关闭。CD-P2-14 涉及其他进程并发修改 Git 暂存区，仍延期处理。
 
 [中文使用手册](../README.zh-CN.md) · [安装指南](../INSTALL.md) · [改进执行计划](skill-execution-plan.zh-CN.md)

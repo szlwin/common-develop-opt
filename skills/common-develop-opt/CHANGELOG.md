@@ -7,7 +7,9 @@
   or the project root. Preserve non-UTF-8 output as bytes.
 - Verify the collector's record, digest and attempt at registration and
   completion. Keep historical results readable without rewriting them.
-- CD-P0-01 remains open pending verification. CD-P2-14 remains deferred.
+- Closed CD-P0-01 for all three validation entry points. Declared project
+  scripts still run with the local user's permissions. CD-P2-14 remains
+  deferred for concurrent changes to the Git index by other processes.
   Runtime compatibility 1.0 and storage model 6 are unchanged.
 
 ## 0.6.1 STABLE
