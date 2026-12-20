@@ -1,6 +1,6 @@
 # Package Changes
 
-## 0.6.1 DEVELOPMENT
+## 0.6.1 STABLE
 
 - Recognize read-only HEAD lookups, searches of bundled documentation,
   source filters and explicit refusals to close an owner's own finding.
