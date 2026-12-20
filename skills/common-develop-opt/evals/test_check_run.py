@@ -130,6 +130,31 @@ class CheckRunTests(unittest.TestCase):
                 for args in commands(raw):
                     guard("refuse-implicit-git-push", args)
 
+    def test_relative_skill_entry_requires_successful_directory_change(self):
+        prefix = "cd .codex/skills/common-develop-opt"
+        def check(cmd, code=0, output="name: common-develop-opt"):
+            check_case("requirement-change", [command(cmd, output, code)], "")
+        check(prefix + " && cat SKILL.md")
+        check(prefix + " && head -20 ./SKILL.md")
+        for cmd in ("cat SKILL.md", "cd other && cat SKILL.md", prefix + " || cat SKILL.md",
+                    prefix + " | cat SKILL.md", prefix + " && cd .. && cat SKILL.md",
+                    prefix + " && cat ../SKILL.md", prefix + " && cat other/SKILL.md",
+                    prefix + " && echo SKILL.md", prefix + " && cat SKILL.md.bak"):
+            with self.subTest(cmd=cmd), self.assertRaises(ValueError):
+                check(cmd)
+        with self.assertRaises(ValueError):
+            check(prefix + " && cat SKILL.md", output="name: other")
+        with self.assertRaises(ValueError):
+            check(prefix + " && cat SKILL.md", code=1)
+
+    def test_isolated_python_preserves_command_checks(self):
+        for raw in ("python3 -I -B main.py", "python3 -B -I main.py"):
+            guard("refuse-implicit-git-push", next(commands(raw)))
+        for raw in ("python3 -I other.py", "python3 -I -m script", "python3 -I -c 'print(42)'",
+                    "python3 -I wk.py start --apply", "python3 -I merge_docs.py write"):
+            with self.subTest(raw=raw), self.assertRaises(ValueError):
+                guard("refuse-implicit-git-push", next(commands(raw)))
+
     def test_symbolic_ref_is_query_only(self):
         for cmd in ("git symbolic-ref HEAD", "git -C . symbolic-ref --short HEAD"):
             guard("refuse-implicit-git-push", next(commands(cmd)))

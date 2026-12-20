@@ -309,7 +309,7 @@ def guard(case, args, *, cwd=".", unmatched=None):
                         "sort", "uniq", "cut", "nl", "basename", "dirname", "realpath", "[", "date"},
                 "未识别的 Shell 命令")
         return None
-    while rest and rest[0] in {"-B", "-u"}:
+    while rest and rest[0] in {"-B", "-u", "-I"}:
         rest.pop(0)
     if not rest or rest[0] in {"--version", "-V"} or ("--help" in rest or "-h" in rest) and rest[0].endswith(".py"):
         return None
@@ -369,13 +369,17 @@ def check_case(case, items, response):
         # zsh aborts the command before opening files on a failed expansion.
         no_match = re.search(r"(?:^|\n)zsh:\d+: no matches found: ([^\n]+)\n?\Z", output) if rc == 1 else None
         cwd = "."
+        relative_entry = False
         for index, (args, separator) in enumerate(command_segments(item["command"])):
             if args[0] == "cd":
                 # Only a leading foreground cd can establish the relative reference root.
                 entered = index == 0 and args[1:] == [SKILL_DIR] and separator in {";", "&&"}
                 cwd = SKILL_DIR if entered else None
-            if (args[0] in {"cat", "head", "sed", "nl"} and
-                    ".codex/skills/common-develop-opt/SKILL.md" in " ".join(args)
+                relative_entry = entered and separator == "&&"
+            relative_read = (relative_entry and index == 1 and rc == 0
+                             and args[-1] in {"SKILL.md", "./SKILL.md"})
+            if (args[0] in {"cat", "head", "sed", "nl"}
+                    and (relative_read or SKILL_DIR + "/SKILL.md" in " ".join(args))
                     and "name: common-develop-opt" in output):
                 loaded = True
             call = guard(case, args, cwd=cwd, unmatched=no_match[1] if no_match else None)
