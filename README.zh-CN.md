@@ -117,6 +117,8 @@ $Wk = "$HOME\.codex\skills\common-develop-opt\scripts\wk.py"
 
 Windows 默认生成 CMD 命令，PowerShell 每次开新终端后都要先设置 `WK_SHELL`。macOS 和 Linux 默认生成 Bash 命令。这个设置只影响复制到终端的命令。项目声明的验证命令仍按原来的方式执行。其他终端的示例见[安装指南](INSTALL.md#check-setup-from-a-project-directory)。
 
+在 Windows CMD 中检索包内文档时，请用双引号。比如在安装目录执行 `rg -n -g "*.md" -e "验证命令" references/`。CMD 会把单引号当成文件名或搜索词的一部分。
+
 ### 查看项目有哪些构建和测试命令
 
 在目标项目根目录运行。下面使用全局安装路径。
