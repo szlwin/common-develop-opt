@@ -93,9 +93,7 @@ def validate_attempt_completion_evidence(
     if unexpected:
         raise ValueError(f'modified files are outside allowed_files: {unexpected}')
     commands = list(task.get('validation_commands') or [])
-    if commands and not command_evidence_ids:
-        raise ValueError('PASSED attempt requires command evidence IDs for validation_commands')
-    results: list[dict[str, Any]] = []
+    executed: set[str] = set()
     for evidence_id in commands_to_verify:
         entry = evidence.require_evidence(
             task_dir, evidence_id, expected_revision=output_revision, allowed_types={'command_ref'}
@@ -107,16 +105,23 @@ def validate_attempt_completion_evidence(
         if current_attempt is not None:
             from runtime._long_task.validation_policy import check_result_binding
             check_result_binding(task_dir, task, current_attempt, result, entry)
-        results.append(result)
-    for result in results:
         if result.get('exit_code') != 0:
             raise ValueError(f'validation command failed: {result.get("command")} exit={result.get("exit_code")}')
         if result.get('revision') != output_revision:
             raise ValueError('command result revision does not match attempt output_revision')
+        # Supplementary evidence must be valid, but only explicit command refs
+        # count towards completion, exactly as in subsequent lifecycle reads.
+        if evidence_id in command_evidence_ids:
+            executed.add(result['command'])
     if commands:
-        executed = {str(result.get('command')) for result in results}
         missing = [command for command in commands if command not in executed]
         if missing:
+            if current_attempt is not None:
+                from runtime._long_task.validation_policy import ExecutionEvidenceError
+                raise ExecutionEvidenceError(
+                    f"仍有 {len(missing)} 条计划命令缺少验证结果，请用 --command-ref 逐条提交当前尝试的证据编号。",
+                    code="RESULT_COMMAND_REF_REQUIRED",
+                )
             raise ValueError(f'validation_commands missing command results: {missing}')
 
 

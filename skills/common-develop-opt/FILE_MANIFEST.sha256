@@ -59,7 +59,7 @@ d12ccf30ef97b634033c4a22d64134d87d81228003ac0caa6b4616d79f329bfc  ./assets/packa
 f1ccf2fe774832bf47267d9cc3663e2f0b1eb7f2d9521fe7ef14a5013b1274a3  ./assets/package/resource-catalog.schema.json
 523e7867cd13041c21b7bfb20b6cac29ef669082518ac6130ba9cfde35b00e16  ./assets/package/work.template.md
 919b1ef407d11b51d425cb351906edd7541b17bb636b387d04ec747f74f02c9b  ./assets/package/work_record.template.md
-cd44c2fe7839441b97757cce5e28de78aba0b077fda6fe58c6f953bdbf5f2582  ./assets/resource-index.json
+2f06b400a45c07dc575e3b2603957731ebcfd739a2483ceb491e55ac858e9218  ./assets/resource-index.json
 a0fedcef7e0dbedd624abf12904cdc9532d4a358a95845a5f5afb125b85e7f55  ./assets/review/acceptance-assertion.schema.json
 43c7a08fe3c61dc5ebee22848b5f861f588d13c7ceee5295ae7ceff7ae0e2404  ./assets/review/evidence.schema.json
 c2b387b40ff5be6826c764e5196e0b2b25666698667a0f6bf4f8828a0615df48  ./assets/review/manual-review-guides.json
@@ -148,7 +148,7 @@ b724425f3872a8a17288e3f5c3dccfdd54436178065f16a94bd8bdadb35dd73e  ./references/r
 9f41d07a65d2ca29e2486892829bdc27b2c53e049c1b00c20c7675fd66541d2c  ./references/recovery-archive/archive-documentation.md
 c333ee099f4dbe7be40746409f2a1124c724f1280785864e290ff6fc26b37f7e  ./references/recovery-archive/baseline-integrity.md
 b6be7378d34a141d9d249c0c516aac2a2ab8d19f1a727dac0ea29a2f0468a76c  ./references/recovery-archive/long-task-core.detail.md
-e261465114fcccadbc41697fc4c76a0d2f582a87adc2f0cfb40fcefec2fa0334  ./references/recovery-archive/long-task-core.detail.part-2.md
+ba68aa772820c5f360e5ff9e92e097baaa717ebfaa1a9743b226d04c7722c846  ./references/recovery-archive/long-task-core.detail.part-2.md
 bc0716108b7cbc6eaa410f84d9625a8c4d44c5ae7d5b6714e4d5de1dbf1cca6c  ./references/recovery-archive/long-task-core.md
 0819bb9b8a529a1214e19af24c379b0afdd56795523bc09c12a94d8928b72356  ./references/recovery-archive/project-adoption.md
 7e0de5e9d2c4681685b1169c85be508c3074e95aa1f5c76423053a69406286d9  ./references/recovery-archive/task-context-optimization.detail.md
@@ -406,7 +406,7 @@ cfa57bc975748e1d37f2b2729a5c9cfdfa618687a3ea050612bea3982ae64e76  ./scripts/runt
 092d03a31650c8bfa9530dd51854c0fc898f0da8e5f0ae7d44ca4dbe337eede6  ./scripts/runtime/_long_task/commands/traceability.py
 d6999d42318d741ed46e0791d42928ef58077c6d8749f946b7a2d91c0696f235  ./scripts/runtime/_long_task/commands/work_record.py
 a56f4ff4e54fa00bf2c97a6455744b35d8e78c344d0de475f4c5b6c1f1228eb4  ./scripts/runtime/_long_task/contracts.py
-f512766815dae59aa88a06032e5c133b169e3c82e963a18aa4c59dbc69788b24  ./scripts/runtime/_long_task/evidence_gate.py
+80e4a094045a2bc7936213046ae58c563b9ec308ed836930decb021d20162185  ./scripts/runtime/_long_task/evidence_gate.py
 8df0dc8023d218c60506ad9a60823dc6f7d2eeda51375392e4b01cb27f580acb  ./scripts/runtime/_long_task/lifecycle_decision.py
 58cd4167288656970a1de220a11a00413bab2768a9566040477f298884715f9c  ./scripts/runtime/_long_task/lifecycle_helpers.py
 16b3eb92c8b44a000dcedbbf2c35f094f6393b61228ddbd9f5e5ac179f94b432  ./scripts/runtime/_long_task/phase_policy.py
@@ -488,7 +488,7 @@ d6c6b6b5e940fcbcac155ac540194b4f921f597caf1cb6add417d2f22a437c8d  ./scripts/unio
 9eb68d64fc3d723188609cbc09de1359143e9f84e8d3683bd17f6e8d8fe9edb9  ./scripts/wk.py
 8511211314070aba420f9b80a0c2e67eb937664a40864402917e5599cd09e55c  ./scripts/work_mode.py
 e8abcdde6573699f0f2624865064d81353428da42a8eca9983a8f99ab69ff33a  ./tests/archive_fixture.py
-442484ac669935740384b8697d0dab3c356c46303edfe1c4b7b276143786f70f  ./tests/attempt_fixture.py
+32706a7a9b0bb06a8ed20ca9484b58969138a3bc3b0cbc2e81de7d1fcd73d8fe  ./tests/attempt_fixture.py
 2590dea226daacb05868430bb712092e946a2304d0afa153f3e3a3b2fdc7378f  ./tests/benchmark_history.py
 1169d595a38cde389f7c0dd92e68dbe23c64ad370083c8a5d2c7409f89562c2f  ./tests/candidate_fixture.py
 56f33964bedddcd132565bb97ffa94b0d28bd8ec3b563f5b148751a39045773d  ./tests/consistency_fixture.py
@@ -580,7 +580,7 @@ b1b0e5df1e7d1f2da3acaf95b596c7073ff7921d1e41c111d34640e6595cbf0b  ./tests/test_s
 b1bfda6f810ef47148ccdc6fb2169367357b0a02eec0eeea4465a6dd5ed214dd  ./tests/test_state_projection_r2.py
 b39f29c7425492f6542e463ba29280cac5192ede4327e9af971f765459bb7a18  ./tests/test_state_safety.py
 1ae8ddbb3c1b72c32eb7ba7ea99d4ef6c1960b7ca0dcab7d8eb8e4e3e96dc1b7  ./tests/test_task_identity.py
-36e4d0fa17ef7e092c424c1b6a4931309e2bc7c7742591c2811e6b4e45b20858  ./tests/test_validation_policy.py
+73e76fff3ea994ec7cd6b1a59943101b4d3095a0481457ebce1d97098d711a83  ./tests/test_validation_policy.py
 a8209dedecf4c6a4d58a76e5c65fcb964330b11581b2ac21b800e893876ca3d9  ./tests/test_windows_compatibility.py
 f8cb9b6b8fb7077e66f9454a39d7094e94c8ca4a3c05890e5da2cab5c569541f  ./tests/test_wk_functional.py
 70bc7a1a07fb70a7b6163e9a016aaceefeb93c1c6a3131dba5ee19f04b187473  ./tests/test_wk_lifecycle_matrix.py

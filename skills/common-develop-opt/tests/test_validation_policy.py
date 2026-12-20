@@ -142,6 +142,24 @@ class ValidationPolicyTests(AttemptFixture):
         with self.assertRaises(ValueError):
             long_task.command_finish_attempt(args)
 
+    def test_supplementary_evidence_does_not_replace_a_required_command_ref(self):
+        commands = [self.command, "echo second"]
+        self._set_validation_commands(commands)
+        ids = [run_and_register(self.task_dir, **dict(self.args, command=c))["evidenceId"] for c in commands]
+        args = self._finish_args(self.attempt, "")
+        args.auto_evidence = False
+        args.command_ref, args.evidence_ref = ids[:1], ids
+        before = self.snapshot()
+        with contextlib.redirect_stdout(io.StringIO()), self.assertRaises(ExecutionEvidenceError) as caught:
+            long_task.command_finish_attempt(args)
+        self.assertEqual("RESULT_COMMAND_REF_REQUIRED", caught.exception.code)
+        self.assertIn("--command-ref", caught.exception.message)
+        self.assertEqual(before, self.snapshot())
+        args.command_ref = ids
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(0, long_task.command_finish_attempt(args))
+        self.assertFalse(long_task.validate_task(self.task_dir)[0])
+
     def test_stale_inputs_and_unsynced_mode(self):
         state = long_task.runtime_state(self.task_dir)
         state["artifact_revisions"]["test_design"]["revision"] = "TEST-R02"

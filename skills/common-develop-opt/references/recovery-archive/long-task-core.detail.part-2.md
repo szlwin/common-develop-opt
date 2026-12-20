@@ -170,6 +170,7 @@ python3 scripts/long_task.py finish-attempt \
 
 硬规则：
 
+- 多条验证命令需要分别提供 `--command-ref`。只列在 `--evidence-ref` 的命令结果也会校验归属，但不能替代必需的命令证据。缺少时返回 `RESULT_COMMAND_REF_REQUIRED`。
 - `--check` 必须逐字匹配当前 task 的 `validation_commands`；没有声明的命令、任意附加 shell 选项或未配对的 `--check` 都会在执行前拒绝；
 - 自动执行只接受 `PASSED`。使用该命令唯一声明的模块目录，未声明目录时使用项目根目录。同一命令对应多个模块时，先用 `execution_evidence.py run --cwd` 明确目录，再提交本次证据。输出会记录 stdout、stderr、退出码、开始/结束时间、实际 timeout、运行时长、当前 phase 和 output revision；
 - 成功后自动注册一个 `command_ref` Evidence，并同时写入 attempt 的 `command_evidence_ids` 与 `evidence_ids`，然后继续执行原有 `finish-attempt` 门禁；它不会代替普通实现 Evidence，也不会代替 Reviewer Evidence；

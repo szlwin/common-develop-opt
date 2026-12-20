@@ -140,9 +140,12 @@ class AttemptFixture(unittest.TestCase):
         self.task = task
 
     def _set_validation_command(self, command: str) -> None:
+        self._set_validation_commands([command])
+
+    def _set_validation_commands(self, commands: list[str]) -> None:
         plan_path = self.task_dir / "task_plan.json"
         plan = long_task.storage.read_json(plan_path, default={})
-        plan["tasks"][0]["validation_commands"] = [command]
+        plan["tasks"][0]["validation_commands"] = commands
         plan_path.write_text(json.dumps(plan, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
     def _start(self) -> str:
