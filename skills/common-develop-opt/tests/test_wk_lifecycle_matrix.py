@@ -46,10 +46,10 @@ class LifecycleMatrixTests(AttemptFixture):
         for name in ("current_manifest.json", "ai_context.json"):
             (self.task_dir / "cache" / name).unlink(missing_ok=True)
 
-    def run_validation(self, *, timeout=10, declared=None):
+    def run_validation(self, *, timeout=10, declared=None, cwd=None):
         return run_and_register(
             self.task_dir, agent="DevelopAgent", command=self.command, revision="DEV-R01",
-            phase="development", cwd=self.task_dir, mutation_scope="taskFacts", timeout=timeout,
+            phase="development", cwd=cwd or self.doc_root.parent, mutation_scope="taskFacts", timeout=timeout,
             scope_refs=["DEV-1"], attempt_id=self.attempt, declared_commands=[self.command] if declared is None else declared,
         )
 
@@ -135,7 +135,7 @@ class LifecycleMatrixTests(AttemptFixture):
         self._set_validation_command(self.command)
         self.attempt = self._start()
         with patch.object(command_evidence.subprocess, "run", wraps=command_evidence.subprocess.run) as run:
-            outcome = self.run_validation()
+            outcome = self.run_validation(cwd=self.task_dir)
         validation = next(c for c in run.call_args_list if c.args[0] == argv)
         self.assertFalse(validation.kwargs["shell"])
         self.assertEqual(str(self.task_dir.resolve()), validation.kwargs["cwd"])

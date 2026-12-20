@@ -10,6 +10,7 @@ from typing import Any
 
 from document_core import agent_context
 from runtime import work_mode
+from runtime.error_catalog import emit_cli_error
 
 from runtime._long_task.command_evidence import (
     DEFAULT_COMMAND_TIMEOUT_SECONDS,
@@ -25,7 +26,7 @@ def run_and_register(
     command: str,
     revision: str,
     phase: str,
-    cwd: Path,
+    cwd: Path | None,
     mutation_scope: str,
     timeout: int,
     scope_refs: list[str],
@@ -56,7 +57,7 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--phase", required=True)
     run.add_argument("--revision", required=True)
     run.add_argument("--command", required=True)
-    run.add_argument("--cwd", default=".")
+    run.add_argument("--cwd", help="项目内声明的验证目录，默认使用命令声明的目录或项目根目录")
     run.add_argument("--mutation-scope", required=True, choices=list(work_mode.MUTATION_SCOPES))
     run.add_argument("--timeout", type=int, default=DEFAULT_COMMAND_TIMEOUT_SECONDS)
     run.add_argument("--scope-ref", action="append", default=[])
@@ -70,7 +71,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         payload = run_and_register(
             Path(args.task_dir), agent=agent_context.selected_agent(args), command=args.command,
-            revision=args.revision, phase=args.phase, cwd=Path(args.cwd),
+            revision=args.revision, phase=args.phase, cwd=Path(args.cwd) if args.cwd is not None else None,
             mutation_scope=args.mutation_scope, timeout=args.timeout, scope_refs=args.scope_ref, attempt_id=args.attempt_id,
         )
         if args.json:
@@ -83,7 +84,7 @@ def main(argv: list[str] | None = None) -> int:
             )
         return 0 if payload["status"] == "PASSED" else 2
     except (ExecutionEvidenceError, agent_context.AgentAuthorizationError, OSError, ValueError) as exc:
-        print(f"ERROR: {exc}", file=sys.stderr)
+        emit_cli_error(exc, json_output=args.json, blocked=True, default_code="EXECUTION_BLOCKED")
         return 1
 
 

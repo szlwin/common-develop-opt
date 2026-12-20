@@ -136,7 +136,12 @@ python3 scripts/execution_evidence.py run \
   --task-dir project_doc/version/{VERSION}/task/{TARGET_ID} \
   --phase {PHASE} --revision {EXACT_REVISION} \
   --command "{PROJECT_DECLARED_COMMAND}" \
-  --cwd {PROJECT_ROOT} --mutation-scope taskFacts --json
+  --attempt-id {ATTEMPT_ID} --mutation-scope taskFacts --json
 ```
 
-内核只捕获 command、cwd、开始/结束时间、实际 timeout、运行时长、exit code、revision 和 phase，并登记 `command_ref` Evidence；通用 `execution_evidence.py` 将 stdout/stderr 合并到 `output`，而 `finish-attempt --auto-evidence` 额外分别保留 stdout 与 stderr。内核不解析具体测试框架、构建工具、数据库或报告格式。项目若需要额外 metrics，应由项目本地 adapter 产生新的结构化 Evidence，不能把技术适配逻辑写进 common-develop 内核。
+- 先用 `wk begin` 核对任务负责人和当前尝试。省略 `--attempt-id` 时，整个任务目录内必须恰有一次正在运行的尝试。
+- 命令必须与任务计划中的 `validation_commands` 逐字相同。项目环境声明可以限定执行目录，不能授权新命令。调用方也不能追加参数或扩大授权。
+- 默认在项目根目录执行。有唯一匹配的模块声明时自动使用该目录。多个模块使用同一命令时，用 `--cwd` 选择已声明的目录。
+- 结果记录任务、尝试、轮次、负责人、阶段、版本、命令、实际目录、时间、退出码和输出摘要。登记和完成时核对原始采集记录。旧结果仍可查询，无法核实归属时请重新验证。
+
+通用 `execution_evidence.py` 将 stdout/stderr 合并到 `output`，而 `finish-attempt --auto-evidence` 额外分别保留 stdout 与 stderr。内核不解析具体测试框架、构建工具、数据库或报告格式。项目若需要额外 metrics，应由项目本地 adapter 产生新的结构化 Evidence，不能把技术适配逻辑写进 common-develop 内核。

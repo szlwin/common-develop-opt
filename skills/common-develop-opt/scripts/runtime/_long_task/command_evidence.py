@@ -12,7 +12,10 @@ from typing import Any
 
 from document_core import agent_context
 from document_core import evidence
-from document_core import storage
+from document_core.persistence import task_write_locked
+from runtime._long_task.validation_policy import (
+    ExecutionEvidenceError, binding_metadata, current_binding, require_declared, run_directory, validation_directory,
+)
 from runtime import work_mode
 from runtime._wk.command_paths import internal_validation
 
@@ -24,10 +27,6 @@ INLINE_LIMIT = 16 * 1024
 DEFAULT_COMMAND_TIMEOUT_SECONDS = 300
 COMMAND_TIMEOUT = "COMMAND_TIMEOUT"
 COMMAND_EXIT_NONZERO = "COMMAND_EXIT_NONZERO"
-
-
-class ExecutionEvidenceError(ValueError):
-    """Raised when a command cannot be executed as Evidence."""
 
 
 def _safe_id(command: str, revision: str) -> str:
@@ -50,7 +49,7 @@ def _write_stream(
     result: dict[str, Any],
 ) -> None:
     text = data.decode("utf-8", errors="replace")
-    if len(data) <= INLINE_LIMIT:
+    if len(data) <= INLINE_LIMIT and text.encode("utf-8") == data:
         result[name] = text
         result[f"{name}_digest"] = hashlib.sha256(data).hexdigest()
         return
@@ -60,6 +59,7 @@ def _write_stream(
     result[f"{name}_digest"] = hashlib.sha256(data).hexdigest()
 
 
+@task_write_locked
 def run_and_register(
     task_dir: Path,
     *,
@@ -67,7 +67,7 @@ def run_and_register(
     command: str,
     revision: str,
     phase: str,
-    cwd: Path,
+    cwd: Path | None,
     mutation_scope: str,
     timeout: int,
     scope_refs: list[str],
@@ -76,28 +76,17 @@ def run_and_register(
     capture_stderr: bool = False,
     collector: str = "generic-execution-evidence-v1",
 ) -> dict[str, Any]:
-    """Run one command and register its immutable command-result Evidence.
-
-    ``declared_commands`` is intentionally opt-in. The generic execution CLI
-    retains its existing capability, while lifecycle auto-evidence must pass
-    the current task's exact static validation command list.
-    """
+    """The caller may narrow the plan's command list but never grant execution."""
     task_dir = Path(task_dir).resolve()
-    command = str(command or "")
-    if not command or "\x00" in command:
-        raise ExecutionEvidenceError("command must be a non-empty string")
     if not isinstance(timeout, int) or isinstance(timeout, bool) or timeout <= 0:
-        raise ExecutionEvidenceError(
-            "timeout must be a positive number of seconds; unlimited execution is not supported"
-        )
-    if declared_commands is not None and command not in {str(item) for item in declared_commands}:
-        raise ExecutionEvidenceError(
-            f"command is not declared in task.validation_commands: {command}"
-        )
+        raise ExecutionEvidenceError("验证超时必须为正整数秒。", code="VALIDATION_TIMEOUT_INVALID")
     state = runtime_state(task_dir)
-    current_phase = str(state.get("current_phase") or "")
-    if phase != current_phase:
-        raise ExecutionEvidenceError(f"phase must equal current task phase: expected={current_phase} actual={phase}")
+    task, attempt = current_binding(task_dir, state, agent=agent, phase=phase,
+                                    revision=revision, attempt_id=attempt_id)
+    require_declared(task, command, declared_commands)
+    binding = binding_metadata(task, attempt)
+    scope_refs = list(dict.fromkeys([*scope_refs, task["id"], attempt["attempt_id"], command]))
+    run_directory(task_dir, revision)
     agent_context.authorize_task_context(
         agent, "execution_evidence", "run", phase=phase,
         next_agent=str(state.get("next_agent") or ""),
@@ -105,17 +94,19 @@ def run_and_register(
     )
     mode = _mode_for_task(task_dir)
     mutation = work_mode.mutation_decision(mode, phase, mutation_scope)
-    if not mutation["allowed"]:
+    if not mutation["allowed"] or mutation["policy"]["taskFacts"] != "ALLOW":
         raise ExecutionEvidenceError(
-            f"mutation policy blocks {mutation_scope} in {phase} ({mutation['mode']})"
+            f"当前工作模式不允许在 {phase} 阶段执行 {mutation_scope} 或登记结果，请核对工作模式。",
+            code="RESULT_MUTATION_FORBIDDEN",
         )
+    cwd = validation_directory(task_dir, agent, command, cwd)
     started = datetime.now(timezone.utc).isoformat(timespec="milliseconds")
     started_monotonic = time.monotonic()
-    argv = internal_validation(command, task_dir, agent) if declared_commands is not None else None
+    argv = internal_validation(command, task_dir, agent)
     try:
         completed = subprocess.run(
             argv or command,
-            cwd=str(Path(cwd).resolve()),
+            cwd=str(cwd),
             shell=argv is None,
             executable=None if argv or os.name == "nt" else "/bin/bash",
             stdout=subprocess.PIPE,
@@ -135,9 +126,9 @@ def run_and_register(
             stderr = stderr.encode("utf-8", errors="replace")
         return _persist_result(
             task_dir, agent=agent, command=command, revision=revision, phase=phase,
-            cwd=Path(cwd), mutation_scope=mutation_scope, started=started,
+            cwd=cwd, mutation_scope=mutation_scope, started=started,
             returncode=124, stdout=stdout, stderr=stderr,
-            scope_refs=scope_refs, attempt_id=attempt_id, mutation=mutation, collector=collector,
+            scope_refs=scope_refs, binding=binding, mutation=mutation, collector=collector,
             capture_stderr=capture_stderr, timed_out=True,
             timeout_seconds=timeout, duration_ms=_duration_ms(started_monotonic),
         )
@@ -145,9 +136,9 @@ def run_and_register(
     stderr = (completed.stderr or b"") if capture_stderr else b""
     return _persist_result(
         task_dir, agent=agent, command=command, revision=revision, phase=phase,
-        cwd=Path(cwd), mutation_scope=mutation_scope, started=started,
+        cwd=cwd, mutation_scope=mutation_scope, started=started,
         returncode=int(completed.returncode), stdout=stdout, stderr=stderr,
-        scope_refs=scope_refs, attempt_id=attempt_id, mutation=mutation, collector=collector,
+        scope_refs=scope_refs, binding=binding, mutation=mutation, collector=collector,
         capture_stderr=capture_stderr, timeout_seconds=timeout,
         duration_ms=_duration_ms(started_monotonic),
     )
@@ -172,7 +163,7 @@ def _persist_result(
     stdout: bytes,
     stderr: bytes,
     scope_refs: list[str],
-    attempt_id: str,
+    binding: dict[str, str],
     mutation: dict[str, Any],
     collector: str,
     capture_stderr: bool = False,
@@ -181,7 +172,7 @@ def _persist_result(
     duration_ms: int = 0,
 ) -> dict[str, Any]:
     command_id = _safe_id(command, revision)
-    run_dir = storage.path(task_dir, "runs") / revision
+    run_dir = run_directory(task_dir, revision)
     run_dir.mkdir(parents=True, exist_ok=True)
     result_path = run_dir / f"{command_id}.json"
     status = "PASSED" if returncode == 0 else "FAILED"
@@ -200,14 +191,12 @@ def _persist_result(
         "revision": revision,
         "output_digest": hashlib.sha256(stdout).hexdigest(),
         "metadata": {
-            "cwd": str(cwd.resolve()),
-            "phase": phase,
+            **binding,
+            "cwd": str(cwd),
             "mutation_scope": mutation_scope,
             "timed_out": timed_out,
         },
     }
-    if attempt_id:
-        result["metadata"]["attempt_id"] = attempt_id
     _write_stream(task_dir, run_dir, command_id, "output", stdout, result)
     if capture_stderr:
         _write_stream(task_dir, run_dir, command_id, "stderr", stderr, result)
@@ -222,7 +211,7 @@ def _persist_result(
         phase=phase,
         scope_refs=scope_refs,
         command_result_ref=relative,
-        metadata={"collector": collector, "mutation_scope": mutation_scope},
+        metadata={"collector": collector, "mutation_scope": mutation_scope, "binding": binding},
         capture_mode="DIRECT",
     )
     return {
@@ -233,6 +222,7 @@ def _persist_result(
         "durationMs": int(duration_ms),
         "timedOut": bool(timed_out),
         "commandResultRef": relative,
+        "taskId": binding["task_id"], "attemptId": binding["attempt_id"], "cwd": str(cwd),
         "evidenceId": entry["evidence_id"],
         "revision": revision,
         "phase": phase,

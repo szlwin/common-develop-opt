@@ -171,7 +171,7 @@ python3 scripts/long_task.py finish-attempt \
 硬规则：
 
 - `--check` 必须逐字匹配当前 task 的 `validation_commands`；没有声明的命令、任意附加 shell 选项或未配对的 `--check` 都会在执行前拒绝；
-- 自动执行只接受 `PASSED`，并使用调用进程当前工作目录；输出会记录 stdout、stderr、退出码、开始/结束时间、实际 timeout、运行时长、当前 phase 和 output revision；
+- 自动执行只接受 `PASSED`。使用该命令唯一声明的模块目录，未声明目录时使用项目根目录。同一命令对应多个模块时，先用 `execution_evidence.py run --cwd` 明确目录，再提交本次证据。输出会记录 stdout、stderr、退出码、开始/结束时间、实际 timeout、运行时长、当前 phase 和 output revision；
 - 成功后自动注册一个 `command_ref` Evidence，并同时写入 attempt 的 `command_evidence_ids` 与 `evidence_ids`，然后继续执行原有 `finish-attempt` 门禁；它不会代替普通实现 Evidence，也不会代替 Reviewer Evidence；
 - 命令失败仍保留真实失败的 command-result 和 Evidence，但 attempt 保持 `RUNNING`，不会追加 `ATTEMPT_FINISHED`，并追加 `ATTEMPT_COMMAND_RECORDED` 事件保存最近一次命令审计；timeout 使用 `COMMAND_TIMEOUT` 和 `LIFECYCLE_AUTO_EVIDENCE_COMMAND_TIMEOUT` 分类，不会产生成功结论；修复后可重新执行；
 - Evidence Registry 的写入与 attempt 完成不是一个假成功事务：后续完成门禁失败时，已登记的命令结果仍代表真实执行事实，但不能被解释为 attempt 已完成。

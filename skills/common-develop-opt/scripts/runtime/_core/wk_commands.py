@@ -1504,18 +1504,9 @@ def command_progress(args: argparse.Namespace) -> int:
 
 def _finish_validation_cwd(args: argparse.Namespace) -> Path:
     """Bind relative validation commands to the project containing the task."""
-    try:
-        doc_root, _ = doc_layout.doc_root_from_task_dir(args.task_dir)
-        project_root = doc_root.parent.resolve()
-        requested = Path(getattr(args, "cwd", "") or ".").expanduser()
-        cwd = (project_root / requested).resolve(strict=True)
-        cwd.relative_to(project_root)
-        if not cwd.is_dir():
-            raise ValueError("validation cwd must be a directory")
-        return cwd
-    except (ValueError, OSError, RuntimeError) as exc:
-        raise WKError("验证目录必须存在且位于任务所属项目内；--cwd 相对于项目根目录。",
-                      code="FINISH_CWD_INVALID") from exc
+    from runtime._long_task.validation_policy import project_directory
+    doc_root, _ = doc_layout.doc_root_from_task_dir(args.task_dir)
+    return project_directory(doc_root.parent.resolve(), Path(getattr(args, "cwd", "") or "."))
 
 
 def command_finish(args: argparse.Namespace) -> int:
@@ -1526,7 +1517,16 @@ def command_finish(args: argparse.Namespace) -> int:
         result["status"] = ("BLOCKED" if result.get("status") == "BLOCKED" else
                             "DONE" if result_classification(result) == "COMPLETED" else "PARTIAL")
         result["validationExecuted"] = False
-        result["validationCwd"] = str(validation_cwd)
+        from runtime._long_task.validation_policy import validation_directory
+        task_dir = Path(args.task_dir).resolve()
+        phase = long_task.runtime_state(task_dir).get("current_phase")
+        directories = {str(validation_directory(task_dir, task["owner_agent"], command,
+                           validation_cwd if getattr(args, "cwd", "") else None))
+                       for task in long_task.runtime_tasks(task_dir) if task.get("phase") == phase
+                       and (not getattr(args, "task_id", "") or task.get("id") == args.task_id)
+                       for command in task.get("validation_commands") or []}
+        result["validationCwd"] = next(iter(directories), str(validation_cwd)) if len(directories) <= 1 else None
+        result["validationDirectories"] = sorted(directories)
         return emit_result(result, args, exit_code=2 if result["status"] == "BLOCKED" else 0)
     with task_writer_lock(Path(args.task_dir)):
         return _command_finish_locked(args)
@@ -1554,6 +1554,10 @@ def _command_finish_locked(args: argparse.Namespace) -> int:
             continue
         context = build_task_context(task_dir, task["id"])
         attempt = context.get("currentAttempt") or {}
+        if not attempt.get("attempt_id"):
+            results.append({"status": "BLOCKED", "reasonCode": "RESULT_ATTEMPT_NOT_RUNNING",
+                            "taskId": task["id"], "message": "请先由负责人用 wk begin 接手任务。"})
+            continue
         revision = str(getattr(args, "revision", "") or task.get("output_revision") or
                        ((state.get("artifact_revisions") or {}).get(phase) or {}).get("revision") or "")
         if not revision:
@@ -1576,7 +1580,7 @@ def _command_finish_locked(args: argparse.Namespace) -> int:
         for command in commands:
             try:
                 outcome = execution_evidence.run_and_register(task_dir, agent=agent, command=command,
-                    revision=revision, phase=phase, cwd=validation_cwd, mutation_scope="taskFacts", timeout=300,
+                    revision=revision, phase=phase, cwd=validation_cwd if getattr(args, "cwd", "") else None, mutation_scope="taskFacts", timeout=300,
                     scope_refs=[task["id"], command], attempt_id=str(attempt.get("attempt_id") or ""),
                     declared_commands=commands)
                 if attempt:
@@ -1586,7 +1590,9 @@ def _command_finish_locked(args: argparse.Namespace) -> int:
                         revision=revision, phase=phase, scope_refs=[task["id"], command])
                 results.append(outcome)
             except (ValueError, OSError) as exc:
-                results.append({"status": "BLOCKED", "command": command, "error": error_record(exc)})
+                error = error_record(exc)
+                results.append({"status": "BLOCKED", "command": command, "error": error,
+                                "reasonCode": error["code"], "message": error["message"]})
     verification = task_verify.run_verification(task_dir, "task-health", evidence_scope="current")
     failed = any(item.get("status") != "PASSED" for item in results) or verification.get("overall") != "PASSED"
     decision = _package(args, "finish", write_cache=not failed)
@@ -1598,8 +1604,10 @@ def _command_finish_locked(args: argparse.Namespace) -> int:
         result["reasonCode"] = first_failure.get("reasonCode") or first_failure.get("errorCode") or "FINISH_VALIDATION_FAILED"
         if result["reasonCode"] == "FINISH_REVISION_REQUIRED":
             result["requiredInputs"] = list(dict.fromkeys([*(result.get("requiredInputs") or []), "revision"]))
+    directories = sorted({row["cwd"] for row in results if row.get("cwd")})
     result.update(kind="AI_EXECUTION_PACKAGE", status=status, validationResults=results, verification=verification,
-        validationCwd=str(validation_cwd),
+        validationDirectories=directories,
+        validationCwd=directories[0] if len(directories) == 1 else (None if directories else str(validation_cwd)),
         message={"DONE": "当前任务已通过完成验证。", "PARTIAL": "验证已汇总，仍需完成剩余阶段动作。",
                  "BLOCKED": "当前任务尚有未满足的验证或阶段条件。"}[status])
     return emit_result(result, args, exit_code=2 if status == "BLOCKED" else 0)

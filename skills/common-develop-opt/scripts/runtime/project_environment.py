@@ -22,9 +22,9 @@ class ProjectEnvironmentError(ValueError):
     pass
 
 
-def _candidate_paths(project_root: Path, version: str = "") -> list[Path]:
-    roots = [project_root, project_root / "project_doc"]
-    if project_root.name == "project_doc":
+def _candidate_paths(project_root: Path, version: str = "", *, doc_root: Path | None = None) -> list[Path]:
+    roots = [project_root, doc_root or project_root / "project_doc"]
+    if doc_root is None and project_root.name == "project_doc":
         roots = [project_root]
     result: list[Path] = []
     for root in roots:
@@ -141,6 +141,16 @@ def environment_health(project_root: Path, *, version: str = "") -> dict[str, An
         "errors": errors,
         "warnings": warnings,
     }
+
+
+def validation_capabilities(root: Path, doc_root: Path, version: str) -> dict[str, Any]:
+    """Read the actual task's environment without following redirected sources."""
+    from runtime.project_discovery import MAX_BYTES
+    paths = _candidate_paths(root, version, doc_root=doc_root)
+    for path in paths:
+        if path.resolve() != path or (path.exists() and (not path.is_file() or path.stat().st_size > MAX_BYTES)):
+            raise ProjectEnvironmentError("验证环境声明不能使用链接或非文件路径。")
+    return _project_capabilities(root, version, paths)
 
 
 def _declared_directory(root: Path, raw: Any) -> str | None:

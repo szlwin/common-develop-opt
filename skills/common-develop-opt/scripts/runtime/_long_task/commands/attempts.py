@@ -126,10 +126,10 @@ def _validate_finish_options(args: argparse.Namespace, status: str, task: dict[s
     if status not in ATTEMPT_STATUSES - {'RUNNING'}:
         raise LifecycleError(f'invalid finish status: {status}')
     auto_evidence = bool(getattr(args, 'auto_evidence', False))
-    check_command = str(getattr(args, 'check', '') or '').strip()
+    check_command = str(getattr(args, 'check', '') or '')
     if auto_evidence and status != 'PASSED':
         raise LifecycleError('--auto-evidence is only supported when finishing an attempt as PASSED', code='LIFECYCLE_AUTO_EVIDENCE_STATUS_INVALID')
-    if auto_evidence and not check_command:
+    if auto_evidence and not check_command.strip():
         raise LifecycleError('--auto-evidence requires exactly one --check command', code='LIFECYCLE_AUTO_EVIDENCE_CHECK_REQUIRED')
     if check_command and not auto_evidence:
         raise LifecycleError('--check requires --auto-evidence', code='LIFECYCLE_AUTO_EVIDENCE_CHECK_WITHOUT_FLAG')
@@ -177,22 +177,19 @@ def _run_finish_auto_evidence(
     check_command: str,
 ) -> tuple[list[str], list[str]]:
     """Run and persist the optional validation command without finishing on failure."""
-    declared_commands = [str(value) for value in (task.get('validation_commands') or []) if str(value)]
-    if not declared_commands:
-        raise LifecycleError('当前任务未声明 validation_commands，不能使用 --auto-evidence', code='LIFECYCLE_AUTO_EVIDENCE_COMMAND_NOT_DECLARED')
-    if check_command not in declared_commands:
-        raise LifecycleError(f'--check 必须精确匹配当前任务声明的 validation_commands：{check_command}', code='LIFECYCLE_AUTO_EVIDENCE_COMMAND_NOT_DECLARED')
     try:
         result = run_and_register(
             task_dir, agent=agent, command=check_command, revision=str(args.output_revision),
-            phase=str(task.get('phase') or state.get('current_phase') or ''), cwd=Path.cwd(),
+            phase=str(task.get('phase') or state.get('current_phase') or ''), cwd=None,
             mutation_scope='taskFacts', timeout=int(getattr(args, 'timeout', DEFAULT_COMMAND_TIMEOUT_SECONDS)),
             scope_refs=[str(task.get('id') or ''), str(args.attempt_id), check_command],
-            attempt_id=str(args.attempt_id), declared_commands=declared_commands,
+            attempt_id=str(args.attempt_id),
             capture_stderr=True, collector='finish-attempt-auto-evidence-v1',
         )
     except ExecutionEvidenceError as exc:
-        raise LifecycleError(str(exc), code='LIFECYCLE_AUTO_EVIDENCE_EXECUTION_INVALID') from exc
+        code = ("LIFECYCLE_AUTO_EVIDENCE_COMMAND_NOT_DECLARED"
+                if exc.code == "RESULT_COMMAND_NOT_DECLARED" else exc.code)
+        raise LifecycleError(exc.message, code=code) from exc
     generated_evidence_id = str(result.get('evidenceId') or '')
     if result.get('status') != 'PASSED':
         timed_out = bool(result.get('timedOut')) or result.get('errorCode') == COMMAND_TIMEOUT
@@ -353,13 +350,18 @@ def command_finish_attempt(args: argparse.Namespace) -> int:
     previous_task_status = str(task.get('status') or '')
     if attempt.get('iteration_id') != task.get('iteration_id'):
         raise LifecycleError('cannot finish an attempt from a superseded iteration')
+    if status == "PASSED" and (evidence_ids or command_evidence_ids):
+        from runtime._long_task.validation_policy import current_binding
+        current_binding(task_dir, state, agent=agent, phase=task["phase"],
+                        revision=args.output_revision, attempt_id=args.attempt_id)
     if auto_evidence:
         evidence_ids, command_evidence_ids = _run_finish_auto_evidence(
             args, task_dir, state_document, state, task, attempt, agent,
             evidence_ids, command_evidence_ids, check_command,
         )
     validate_attempt_completion_evidence(
-        task_dir, task, status, args.output_revision or '', modified_files, command_evidence_ids, evidence_ids
+        task_dir, task, status, args.output_revision or '', modified_files, command_evidence_ids, evidence_ids,
+        current_attempt=attempt,
     )
     timestamp = now()
     _update_finish_state(args, status, attempt, task, state, evidence_ids, command_evidence_ids, agent, timestamp)

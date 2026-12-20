@@ -77,7 +77,7 @@ def daily_summary(result: dict[str, Any], args) -> str:
             label = {"FINISH_OWNER_REQUIRED": "请由该任务的负责人执行验证。",
                      "FINISH_REVISION_REQUIRED": "请由负责人核实候选产物版本，用 --revision 指定。",
                      "CURRENT_REVISION_EVIDENCE_STALE": "请核对当前版本并重新取证。"}.get(check.get("reasonCode"))
-            lines.append(label or f"验证  {_label(check['status'])}  {check.get('evidenceId') or check.get('errorCode') or ''}".strip())
+            lines.append(label or check.get("message") or f"验证  {_label(check['status'])}  {check.get('evidenceId') or check.get('errorCode') or ''}".strip())
     reason = result.get("reasonCode")
     if result.get("errors"):
         lines.append(str(result["errors"][0]))

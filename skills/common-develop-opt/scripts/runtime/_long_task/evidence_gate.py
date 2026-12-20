@@ -77,11 +77,17 @@ def validate_attempt_completion_evidence(
     modified_files: list[str],
     command_evidence_ids: list[str],
     evidence_ids: list[str],
+    *, current_attempt: dict[str, Any] | None = None,
 ) -> None:
     if status != 'PASSED':
         return
+    commands_to_verify = list(command_evidence_ids)
     for evidence_id in evidence_ids:
-        evidence.require_evidence(task_dir, evidence_id, expected_revision=output_revision)
+        entry = evidence.require_evidence(task_dir, evidence_id, expected_revision=output_revision)
+        if current_attempt is not None and ("command_ref" in evidence.evidence_types(entry)
+                                             or entry.get("command_result_ref")):
+            if evidence_id not in commands_to_verify:
+                commands_to_verify.append(evidence_id)
     allowed = set(task.get('allowed_files') or [])
     unexpected = sorted(set(modified_files) - allowed)
     if unexpected:
@@ -90,14 +96,18 @@ def validate_attempt_completion_evidence(
     if commands and not command_evidence_ids:
         raise ValueError('PASSED attempt requires command evidence IDs for validation_commands')
     results: list[dict[str, Any]] = []
-    for evidence_id in command_evidence_ids:
+    for evidence_id in commands_to_verify:
         entry = evidence.require_evidence(
             task_dir, evidence_id, expected_revision=output_revision, allowed_types={'command_ref'}
         )
         command_result_ref = str(entry.get('command_result_ref') or '')
         if not command_result_ref:
             raise ValueError(f'command evidence missing command_result_ref: {evidence_id}')
-        results.append(command_result_payload(task_dir, command_result_ref))
+        result = command_result_payload(task_dir, command_result_ref)
+        if current_attempt is not None:
+            from runtime._long_task.validation_policy import check_result_binding
+            check_result_binding(task_dir, task, current_attempt, result, entry)
+        results.append(result)
     for result in results:
         if result.get('exit_code') != 0:
             raise ValueError(f'validation command failed: {result.get("command")} exit={result.get("exit_code")}')

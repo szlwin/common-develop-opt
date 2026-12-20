@@ -1,5 +1,15 @@
 # Package Changes
 
+## 0.6.2 DEVELOPMENT
+
+- Check the running task, owner, phase, iteration, input versions and exact
+  command before launching validation. Use only declared module directories
+  or the project root. Preserve non-UTF-8 output as bytes.
+- Verify the collector's record, digest and attempt at registration and
+  completion. Keep historical results readable without rewriting them.
+- CD-P0-01 remains open pending verification. CD-P2-14 remains deferred.
+  Runtime compatibility 1.0 and storage model 6 are unchanged.
+
 ## 0.6.1 STABLE
 
 - Recognize read-only HEAD lookups, searches of bundled documentation,

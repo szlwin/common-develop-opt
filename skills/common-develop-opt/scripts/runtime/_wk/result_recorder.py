@@ -9,6 +9,7 @@ from typing import Any
 
 from document_core import acceptance
 from runtime import current_manifest
+from runtime._long_task.validation_policy import check_result_binding, collected_entry, current_binding
 from document_core import agent_context
 from document_core import evidence
 from runtime import work_mode
@@ -17,8 +18,7 @@ from document_core.common_utils import attach_rollback_details, now, restore_fil
 from runtime._long_task.amendment_validation import task_writer_lock
 from runtime._long_task.record_io import transactional_text_write, version_root_from_task_dir
 from runtime._long_task.state_access import (
-    append_task_events_payloads, load_task_history, read_task_state_cache,
-    runtime_tasks, task_state_path,
+    append_task_events_payloads, read_task_state_cache, task_state_path,
 )
 
 
@@ -27,23 +27,12 @@ def _reject(code: str, message: str) -> None:
 
 
 def _binding(task_dir: Path, *, agent: str, attempt_id: str, command_id: str,
-             result_file: Path, revision: str, phase: str) -> tuple[dict, dict, str, dict]:
+             result_file: Path, revision: str, phase: str) -> tuple[dict, dict, str, dict, str, dict]:
     document, state = read_task_state_cache(task_dir)
-    history = load_task_history(task_dir)
-    attempt = next((a for a in history.get("attempts", []) if a.get("attempt_id") == attempt_id), None)
-    if not attempt or attempt.get("status") != "RUNNING":
-        _reject("RESULT_ATTEMPT_NOT_RUNNING", "结果只能登记到当前 RUNNING attempt")
-    task = next((t for t in runtime_tasks(task_dir) if t.get("id") == attempt.get("task_id")), None)
-    if not task or attempt.get("iteration_id") != task.get("iteration_id"):
-        _reject("RESULT_ITERATION_STALE", "attempt 不属于当前任务 iteration")
-    artifact = (state.get("artifact_revisions") or {}).get(phase) or {}
-    if (phase != state.get("current_phase") or phase != attempt.get("phase")
-            or phase != task.get("phase") or task.get("status") != "RUNNING"
-            or task.get("id") not in state.get("active_task_ids", [])
-            or attempt.get("iteration_id") != artifact.get("iteration_id")):
-        _reject("RESULT_PHASE_MISMATCH", "attempt、任务和当前阶段绑定不一致")
-    if agent != attempt.get("agent") or agent != task.get("owner_agent"):
-        _reject("RESULT_OWNER_MISMATCH", "只有当前 attempt Owner 可以登记执行结果")
+    if not attempt_id:
+        _reject("RESULT_ATTEMPT_NOT_RUNNING", "请提供当前执行尝试编号。")
+    task, attempt = current_binding(task_dir, state, agent=agent, phase=phase,
+                                    revision=revision, attempt_id=attempt_id)
     agent_context.authorize_task_context(agent, "long_task", "finish-attempt", phase=phase,
         next_agent=str(state.get("next_agent") or ""),
         project_manager_agent=str(state.get("project_manager_agent") or ""))
@@ -51,33 +40,19 @@ def _binding(task_dir: Path, *, agent: str, attempt_id: str, command_id: str,
     if not work_mode.mutation_decision(mode, phase, "taskFacts")["allowed"]:
         _reject("RESULT_MUTATION_FORBIDDEN", "当前工作模式禁止登记任务执行结果")
     from runtime._long_task.evidence_gate import command_result_payload
-    result = command_result_payload(task_dir, str(result_file))
-    metadata = result.get("metadata") or {}
-    if not isinstance(metadata, dict):
-        _reject("RESULT_BINDING_MISMATCH", "结果 metadata 必须为对象")
+    entry = collected_entry(task_dir, result_file, phase, revision)
+    try:
+        result = command_result_payload(task_dir, str(result_file))
+    except ValueError as exc:
+        raise SkillError("RESULT_INTEGRITY_INVALID", "验证输出缺失或摘要不匹配，请重新执行验证。") from exc
+    check_result_binding(task_dir, task, attempt, result, entry)
     if not command_id or command_id != str(result.get("command_id") or result_file.stem):
         _reject("RESULT_COMMAND_ID_MISMATCH", "command ID 必须匹配结果文件的 ID")
-    if result.get("command") not in (task.get("validation_commands") or []):
-        _reject("RESULT_COMMAND_NOT_DECLARED", "命令必须精确匹配当前任务 validation_commands")
-    if (not revision or result.get("revision") != revision
-            or metadata.get("attempt_id") != attempt_id or metadata.get("phase") != phase):
-        _reject("RESULT_BINDING_MISMATCH", "结果文件必须绑定本次 attempt、phase 和 revision")
-    # A running attempt may introduce a candidate revision before publication.
-    # Once it has Evidence, every command must prove that same candidate.
-    known = str(attempt.get("output_revision") or "")
-    if not known:
-        known = str(artifact.get("revision") or "")
-    if known and revision != known:
-        _reject("CURRENT_REVISION_EVIDENCE_STALE", "执行结果不匹配当前 revision")
-    for prior in history.get("attempts", []):
-        if (prior.get("phase") == phase and prior.get("iteration_id") != attempt.get("iteration_id")
-                and prior.get("output_revision") == revision):
-            _reject("CURRENT_REVISION_EVIDENCE_STALE", "不得复用历史 iteration 的输出 revision")
-    for evidence_id in attempt.get("command_evidence_ids") or []:
-        evidence.require_evidence(task_dir, evidence_id, expected_revision=revision, expected_phase=phase)
+    if result.get("revision") != revision:
+        _reject("RESULT_BINDING_MISMATCH", "结果文件必须绑定本次 revision。")
     if result.get("kind") != "command_result" or type(result.get("exit_code")) is not int:
         _reject("RESULT_FORMAT_INVALID", "结果必须是带整数 exit_code 的 command_result")
-    return copy.deepcopy(attempt), task, document, state
+    return copy.deepcopy(attempt), task, document, state, result["command"], entry
 
 
 def record(task_dir: Path, *, agent: str, attempt_id: str, command_id: str,
@@ -93,7 +68,7 @@ def record(task_dir: Path, *, agent: str, attempt_id: str, command_id: str,
                  task_state_path(task_dir), task_dir / "acceptance.json")
         originals = {p: p.read_bytes() if p.is_file() else None for p in paths}
         try:
-            attempt, task, document, state = _binding(task_dir, agent=agent,
+            attempt, task, document, state, command, original_entry = _binding(task_dir, agent=agent,
                 attempt_id=attempt_id, command_id=command_id, result_file=result_file,
                 revision=revision, phase=phase)
             command_ref = evidence.normalize_task_ref(task_dir, result_file)
@@ -105,9 +80,11 @@ def record(task_dir: Path, *, agent: str, attempt_id: str, command_id: str,
             entry = evidence.register_evidence(task_dir, agent=agent, evidence_type="command_ref",
                 ref=command_ref, revision=revision, phase=phase,
                 scope_refs=list(dict.fromkeys([*scope_refs, task["id"], attempt_id,
-                    json.loads(result_file.read_text(encoding="utf-8"))["command"]])),
+                    command])),
                 command_result_ref=command_ref,
                 metadata={"attemptId": attempt_id, "commandId": command_id}, capture_mode="DIRECT")
+            if any(entry[key] != original_entry[key] for key in ("evidence_id", "command_result_digest")):
+                _reject("RESULT_INTEGRITY_INVALID", "登记期间结果文件发生变化，请重新执行验证。")
             evidence_id = entry["evidence_id"]
             assertion = None
             if acceptance_id:

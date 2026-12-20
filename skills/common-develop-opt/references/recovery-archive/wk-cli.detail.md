@@ -240,7 +240,9 @@ CLI 覆盖这个内部身份。`long_task.finalize-phase`、`long_task.advance-p
 - `record-result` 校验当前 iteration、RUNNING 状态、Owner、phase、revision、结果摘要及精确声明的命令。传入 `--acceptance-id` 时，该 ID 必须属于当前任务所链接 Trace 的 `acceptance_criteria`；生成的 COMMAND_EXIT Assertion 绑定 Evidence 并验证。命令成功不代表业务语义或独立 Review 通过。
 - 登记在同一 task writer lock 内完成 Registry、Assertion、attempt 事件和 Manifest 更新；失败恢复已存在文件并删除本次新文件。相同 attempt、command、revision、Acceptance 的重试复用 Assertion，重复 Evidence 不追加 attempt 事件。返回的 `gate` 始终来自现有生命周期决策。
 - `wk finish --apply` 执行当前阶段任务声明的 validation commands，并聚合 `task_verify` 的 Evidence、Acceptance、Review、Traceability 校验。未发布的候选产物需提供 `--revision`，可用 `--task-id` 定位任务。只有 canonical COMPLETED 且校验成功才返回 DONE；CLOSURE_ONLY 仍为 PARTIAL；失败和未满足门禁为 BLOCKED。无 `--apply` 只投影已有事实，`validationExecuted=false` 表示本次未执行命令。
-- `finish` 从 `DOC_ROOT/version/{VERSION}/task/{TARGET_ID}` 推导项目根目录（DOC_ROOT 的父目录），默认在该根目录执行验证，与调用终端所在目录无关。`--cwd` 可指定项目内的现有子目录；相对路径按项目根目录解释，绝对路径也必须属于该项目，解析符号链接后越界或目录不存在时在执行前阻断。预览和执行响应的 `validationCwd`、命令结果的 `metadata.cwd` 标明实际目录。
+- `finish` 从任务文档根目录的父目录推导项目根。无目录声明时在项目根执行。若项目环境的 `common-develop-capabilities` 中有同名命令，使用该命令声明的 `cwd`。多处匹配时用 `--cwd` 指定已声明的模块，相对路径从项目根计算。链接、越界或不存在的目录均会被拒绝。
+- 预览和执行都返回 `validationDirectories`。仅有一个目录时，`validationCwd` 给出它的绝对路径。涉及多个目录时该值为空，每条结果的 `cwd` 记录实际位置。
+- 遇到 `RESULT_COMMAND_NOT_DECLARED`，请先核对任务计划中的原命令。遇到 `RESULT_INPUT_STALE`，请核对前置产物并重新接手。遇到 `RESULT_INTEGRITY_INVALID` 或 `RESULT_BINDING_MISMATCH`，请由当前负责人重新采集，不能复制、修改旧结果后再登记。
 
 风险深度由 `assets/runtime/runtime-contract.json#/aiOrchestration/riskPolicy` 决定。AI 可使用 `--risk-facts` 传递带当前 `revision` 的 JSON 观察，例如 `changedModules` 和 Schema/API/DB/权限/事务/安全/迁移是否发生变化；它是本次编排的建议输入，不是授权记录，不持久化为第二套任务事实。未知信息按 MEDIUM 处理，任意已知 HIGH 或开放 P0/P1 均升级；LOW 必须证明单模块和全部关键影响为 false/NONE。标准模式保留 STANDARD 下限，所有模式都继续执行原有硬门禁。风险建议不能自动跳过阶段或降低独立 Review 要求。
 
