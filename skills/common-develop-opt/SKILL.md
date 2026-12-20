@@ -13,6 +13,7 @@ description: 用于新功能开发、缺陷修复和多 Agent 研发协作，覆
 - **通过脚本读写变更集**　不得直接打开或写入版本 API/DB 变更集（含 `api.changeset.yaml`、`db.changeset.yaml`）或 `dependency-impact.changeset.yaml`。
   - 查询用 `python3 scripts/merge_docs.py query`，写入用 `python3 scripts/merge_docs.py write`。脚本负责范围、Schema 校验和原子写入。
 - **只用有界查询结果**　调用[已声明的查询脚本](references/core/machine-boundaries.md)。面向 Agent 的 `recommendedReads`、`stateRef`、`semanticInputs` 都要提供查询命令、`readMode=QUERY_ONLY` 和有限选择器，不能只给路径。
+- **检索包内资料**　先按链接打开指定章节。需要搜索时，从包根执行 `rg -n -g '*.md' -e '关键词' references/`。查实现用 `rg -n -g '*.py' -e '关键词' scripts/`。过滤参数放在 `--` 之前。不要用 `find -exec` 批量读取文件。
 - **区分脚本与 Agent 权限**　Reducer、验证器、归档器和修复命令可在进程内读取权威 JSON、JSONL、YAML，Agent 仍须通过脚本查询。
 
 ## 从任务状态选命令
@@ -22,8 +23,8 @@ description: 用于新功能开发、缺陷修复和多 Agent 研发协作，覆
 - **新建任务**　先用 `wk start` 预览分类、风险和范围。缺少确认时先补齐，不直接编码。
 - **恢复任务或普通执行**　先用 `wk begin` 取得当前动作。已确认任务与权限的 Owner 可直接用 `wk begin --apply` 启动或恢复，核对 `attempt.attemptId`。有多个候选时从返回的 `taskChoices` 选编号，不重复建任务、登记证据或查询。
 - **只问进度**　用 `wk status --summary`。需要阻断原因才查 `wk next --explain`，缺少具体事实才查 `wk context`。
-- **查参数**　在包目录运行 `python3 scripts/wk.py help --script wk --command begin`。需要完整默认值和权限查询才加 `--json`。帮助不执行动作。
-- **查看 Git 改动**　先用 `git status --short --untracked-files=normal`，保留范围外提示。核实范围或提交前用 `git status --short --untracked-files=all` 展开所有目录，逐项检查。
+- **查参数**　在包目录运行 `python3 scripts/wk.py help --script wk --command begin`。建单参数查 `python3 scripts/wk.py help --script wk --command start`。需要默认值和权限时再加 `--json`。
+- **查看 Git 改动**　先用 `git status --short --untracked-files=normal`，保留范围外提示。核实范围或提交前用 `git status --short --untracked-files=all` 展开所有目录，逐项检查。直接查看原始输出，避免用脚本过滤或折叠文件名。
 - **审查失败、迁移或维护诊断**　先核对当前动作，再按提示定向查询。缺少上下文时用 `python3 scripts/ai_context.py resolve`。
 
 ## 接手任务与停止条件

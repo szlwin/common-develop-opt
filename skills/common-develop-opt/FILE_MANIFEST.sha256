@@ -1,6 +1,6 @@
 a7b1cccacf0e684ae5f11bb188e94b343cf0103e19b678413962a690ce4431df  ./CHANGELOG.md
 48a1d76ca24bb10fa9e57050cf728605e61585d869fd0868ccf8eea9da3c65c9  ./README.md
-6aceb57a8412dfed19eb5788c7e62279f7d055f382dc70ba4f0e65b6de31ec5d  ./SKILL.md
+664adfab54d31578c7bd9caaf330563ad2a317beee684dffab2650cd37117cce  ./SKILL.md
 d372638b5984fc29536ef53b6c1db29ef762af2077e359c980eb853ac2f28754  ./agents/openai.yaml
 ae94a456f5362743d931ea3003918b6d8bc5cf0c9a23ac4d4069c98d19cf620e  ./ai/README.md
 06e479a277d28c3f44462660fccaf28f591b017383310d00a06a36bdf07e662a  ./ai/source-map.json
@@ -59,7 +59,7 @@ d12ccf30ef97b634033c4a22d64134d87d81228003ac0caa6b4616d79f329bfc  ./assets/packa
 f1ccf2fe774832bf47267d9cc3663e2f0b1eb7f2d9521fe7ef14a5013b1274a3  ./assets/package/resource-catalog.schema.json
 523e7867cd13041c21b7bfb20b6cac29ef669082518ac6130ba9cfde35b00e16  ./assets/package/work.template.md
 919b1ef407d11b51d425cb351906edd7541b17bb636b387d04ec747f74f02c9b  ./assets/package/work_record.template.md
-2f06b400a45c07dc575e3b2603957731ebcfd739a2483ceb491e55ac858e9218  ./assets/resource-index.json
+2d7f394776c0284073fe8e48088fcd289072be2806450f999299de4130357bc8  ./assets/resource-index.json
 a0fedcef7e0dbedd624abf12904cdc9532d4a358a95845a5f5afb125b85e7f55  ./assets/review/acceptance-assertion.schema.json
 43c7a08fe3c61dc5ebee22848b5f861f588d13c7ceee5295ae7ceff7ae0e2404  ./assets/review/evidence.schema.json
 c2b387b40ff5be6826c764e5196e0b2b25666698667a0f6bf4f8828a0615df48  ./assets/review/manual-review-guides.json
@@ -118,7 +118,7 @@ b6b4fcc499e579bd418ad7f8741863e9ffffc1187f30a662556d1f1b4cb2fd35  ./references/c
 d0e1e97a14694e2aca3f454f7a54d8127be82eb9d7824391c4f2877b9beafab3  ./references/diagnostics/fault-codes.md
 e62ca9f8dedc8135e279923fb73a9cffa69c2eaaa699ebfc304bf883eb89cf13  ./references/fault-codes.md
 7db88239751058e0c237a92e49cd6386a311f9c7558f732988137c64271537c6  ./references/getting-started.md
-429b26fdc3713fb8f2c035fe0369d9422074754bcc2489a916d473e8f03d7fa9  ./references/git-and-delivery.md
+eb8a96e21b101ce0bed6fe26be1dee69e341169bfd45874e6b36cae03fd4e215  ./references/git-and-delivery.md
 bdab7f49a1e3ee5055274e185e0df15f45f1f9ca99bc6ba96c6a0a4531e20c59  ./references/git-delivery/README.md
 26beab1e18faa24308ab0c5d74c3539d9e80ad5326e88222111b301e126b1846  ./references/git-delivery/acceptance-core.md
 5810a72c03c98c1bfd9dbcecb37c22c4f478a82d8e1ab77c523a29d851f925ae  ./references/git-delivery/delivery-readiness.md
