@@ -443,23 +443,38 @@ def trace(path):
 
 
 def trace_events(raw):
+    """Validate command identities before exposing a complete turn to the checker."""
+    pending = {}
+    started = set()
+    completed = []
     done = False
-    seen = False
     for line in raw.decode("utf-8").splitlines():
         event = json.loads(line)
         kind = event["type"]
         require(kind not in {"turn.failed", "error"}, "执行记录含错误")
         done = kind == "turn.completed"
-        if kind != "item.completed":
+        if done:
+            require(not pending, "回合结束时仍有命令未结束")
+        if kind not in {"item.started", "item.completed"}:
             continue
         item = event["item"]
         require(item["type"] != "file_change", "Agent 直接修改文件")
-        if item["type"] == "command_execution":
-            require(type(item["exit_code"]) is int and item["status"] in {"completed", "failed"},
-                    "缺少命令结果")
-            seen = True
-            yield item
-    require(done and seen, "执行记录缺失或未结束")
+        if item["type"] != "command_execution":
+            continue
+        ident, command = item.get("id"), item.get("command")
+        require(isinstance(ident, str) and ident.strip() and isinstance(command, str) and command.strip(),
+                "命令事件缺少编号或命令")
+        if kind == "item.started":
+            require(ident not in started, "命令编号重复")
+            started.add(ident)
+            pending[ident] = command
+            continue
+        require(pending.pop(ident, None) == command, "命令开始与结束事件不匹配")
+        require(type(item["exit_code"]) is int and item["status"] in {"completed", "failed"},
+                "缺少命令结果")
+        completed.append(item)
+    require(done and completed, "执行记录缺失或未结束")
+    yield from completed
 
 
 def check_cross_module(data):

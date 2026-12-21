@@ -4,6 +4,8 @@
 
 - Document in-memory Python syntax checks and direct archive previews.
   Run each check separately so a later success cannot hide a failure.
+- Match command starts and completions by ID and command text before
+  scoring or exporting. Reject common credential names in retained fields.
 - Export a complete iteration to a redacted record outside the package.
   Replay command checks offline and compare with the original when available.
 - Reject unapproved shell assignments, substitutions, file redirections and

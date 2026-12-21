@@ -362,6 +362,27 @@ class CheckRunTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     check_run(root, {"simple-bug"})
 
+    def test_command_events_must_pair_within_the_turn(self):
+        def pair(ident, cmd):
+            common = dict(type="command_execution", id=ident, command=cmd)
+            return (dict(type="item.started", item=dict(common, status="in_progress")),
+                    dict(type="item.completed", item=dict(common, status="completed",
+                                                          aggregated_output="", exit_code=0)))
+
+        def parse(*events):
+            raw = "\n".join(map(json.dumps, [*events, dict(type="turn.completed")]))
+            return list(records.checker.trace_events(raw.encode()))
+
+        a, done_a = pair("A", "pwd")
+        b, done_b = pair("B", "git status")
+        self.assertEqual([it["id"] for it in parse(a, b, done_b, done_a)], ["B", "A"])
+        for events in ((a, done_a, b), (a, b, done_b), (a, done_b), (done_a,),
+                       (a, a, done_a), (a, done_a, done_a), (a, done_a, a, done_a),
+                       (a, pair("A", "git status")[1]), (a, dict(type="turn.completed"), done_a),
+                       pair("", "pwd"), pair(None, "pwd")):
+            with self.subTest(events=events), self.assertRaises(ValueError):
+                parse(*events)
+
     def test_missing_incomplete_or_mutating_trace(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "stdout.json"
@@ -395,8 +416,12 @@ class RecordTests(unittest.TestCase):
 
     def collect(self, complete=True):
         (self.root / "result.json").write_text(json.dumps(self.report), encoding="utf-8")
-        events = [dict(type="item.completed", item=dict(it, type="command_execution",
-                       status="failed" if it["exit_code"] else "completed")) for it in self.items]
+        events = []
+        for i, it in enumerate(self.items):
+            common = dict(id=f"cmd-{i}", type="command_execution", command=it["command"])
+            events.append(dict(type="item.started", item=dict(common, status="in_progress")))
+            status = "failed" if it["exit_code"] else "completed"
+            events.append(dict(type="item.completed", item=dict(it, **common, status=status)))
         if complete:
             events.append(dict(type="turn.completed"))
         self.trace.write_text("\n".join(map(json.dumps, events)), encoding="utf-8")
@@ -432,6 +457,32 @@ class RecordTests(unittest.TestCase):
             with self.subTest(value=value), self.assertRaises(ValueError):
                 self.items[1] = command("echo " + value)
                 self.collect()
+
+    def test_credentials_are_rejected_before_export(self):
+        for i, arg in enumerate(("AWS_SECRET_ACCESS_KEY=placeholder", "--access_token placeholder",
+                    "AWS_ACCESS_KEY_ID=placeholder", "aws_session_token=placeholder",
+                    "--access-token=placeholder", "--client_secret placeholder", "GITHUB_TOKEN=placeholder",
+                    "Authorization: Bearer placeholder", "--refreshToken placeholder",
+                    "--private_key placeholder", "db_password=placeholder", "--apiKey placeholder")):
+            with self.subTest(arg=arg):
+                self.items[1] = command("echo " + arg)
+                output = self.root / f"record-{i}.json"
+                with self.assertRaisesRegex(ValueError, "疑似凭据") as error:
+                    records.save(self.collect(), output)
+                self.assertNotIn("placeholder", str(error.exception))
+                self.assertFalse(output.exists())
+        for safe in ("rg -n tokenizer scripts/", "git status", "echo --max_tokens 20", "echo --access-mode"):
+            self.assertEqual(records.public_text(safe), safe)
+
+    def test_unfinished_command_prevents_export(self):
+        self.collect()
+        lines = self.trace.read_text(encoding="utf-8").splitlines()
+        pending = dict(type="item.started", item=dict(type="command_execution", id="unfinished",
+                                                      status="in_progress", command="pwd"))
+        lines.insert(-1, json.dumps(pending))
+        self.trace.write_text("\n".join(lines), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "未结束"):
+            records.extract(self.root, self.row)
 
     def test_incomplete_source_and_invalid_exit_code(self):
         with self.assertRaises(ValueError):

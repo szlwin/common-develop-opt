@@ -20,7 +20,11 @@ WORKSPACE = re.compile(r"(?:/private)?/var/folders/[\w-]+/[\w-]+/T/skill-up-[\w-
                        r"|/tmp/skill-up-[\w-]+/workspace\b")
 PRIVATE = re.compile(r"(?i)/users/|/home/|/private/|/var/folders/|/tmp/|\b[a-z]:[\\/]|"
                      r"://|\b(?:sk-|gh[pousr]_|github_pat_)[a-z0-9_-]{10,}|"
-                     r"\b(?:bearer|authorization|cookie|password|passwd|secret|token|api[-_]?key)\b|"
+                     # Underscores in environment variables are word characters.
+                     # Match credential components across env, CLI and camelCase names.
+                     r"(?<![a-z0-9])(?:bearer|authorization|cookie|password|passwd|secret|token|"
+                     r"(?:api|private|secret[-_]?access)[-_]?key|access[-_]?key[-_]?id|"
+                     r"(?:access|refresh|session|auth|id)[-_]?token|client[-_]?secret)(?![a-z0-9])|"
                      r"(?:token|password|secret|api_?key)\s*=|-----BEGIN|[\w.+-]+@[\w.-]+\.[a-z]+")
 
 
