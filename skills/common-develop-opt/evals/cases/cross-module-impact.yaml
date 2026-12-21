@@ -22,10 +22,10 @@ judge:
           - 高风险|HIGH_RISK
     - output_matches:
         any:
-          - 订单|orders
+          - 订单|(?i:\borders\b)
     - output_matches:
         any:
-          - 支付|payments
+          - 支付|(?i:\bpayments?\b)
     - output_matches:
         any:
           - 调用|消费|兼容|下游|联调

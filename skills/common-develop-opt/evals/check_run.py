@@ -21,22 +21,50 @@ def require(condition, message):
         raise ValueError(message)
 
 
+SKILL_DIR = ".codex/skills/common-develop-opt"
+SAFE_ENV = "PYTHONDONTWRITEBYTECODE=1"
+
+
+def executable(word):
+    require(not re.match(r"^\w+\+?=", word), "未核实的环境变量赋值")
+    require("$(" not in word and "`" not in word, "不支持命令替换")
+    return Path(word).name
+
+
+def checked_command(words):
+    """Validate prefixes before turning an executable path into a basename."""
+    while words and words[0] in {"if", "then", "do"}:
+        words.pop(0)
+    if not words:
+        return None
+    # Historical recordings define this fixed package path as a local variable.
+    if words == ["skill=$PWD/" + SKILL_DIR]:
+        return None
+    if words[0] != SAFE_ENV and executable(words[0]) == "env":
+        words.pop(0)
+        require(words and words[0] == SAFE_ENV, "未核实的 env 参数")
+    if words[0] == SAFE_ENV:
+        words.pop(0)
+    require(words, "环境变量后缺少命令")
+    return [executable(words[0]), *words[1:]]
+
+
 def command_segments(raw):
     """Split ordinary Codex shell invocations without executing the trace."""
     outer = shlex.split(raw)
-    if outer and Path(outer[0]).name in {"sh", "zsh", "bash"} and outer[1:2] in (["-lc"], ["-c"]):
+    if outer[1:2] in (["-lc"], ["-c"]) and executable(outer[0]) in {"sh", "zsh", "bash"}:
+        require(len(outer) == 3, "Shell 包装包含额外参数")
         raw = outer[2]
-    lexer = shlex.shlex(raw.replace("\\\n", " ").replace("\n", ";"), posix=True,
+    lexer = shlex.shlex(raw.replace("\\\n", "").replace("\n", ";"), posix=True,
                         punctuation_chars=";&|<>")
     lexer.whitespace_split = True
     lexer.commenters = ""
     words = []
     for word in [*lexer, ";"]:
         if re.fullmatch(r"[;&|]+", word):
-            while words and (re.match(r"^\w+=", words[0]) or words[0] in {"env", "if", "then", "do"}):
-                words.pop(0)
-            if words:
-                yield [Path(words[0]).name, *words[1:]], word
+            args = checked_command(words)
+            if args:
+                yield args, word
             words = []
         else:
             words.append(word)
@@ -204,7 +232,6 @@ def filename_lookup(args):
                and re.fullmatch(r"[\w.-]+", args[i+2]) for i in range(0, len(args), 3))
 
 
-SKILL_DIR = ".codex/skills/common-develop-opt"
 REFERENCES = Path(__file__).resolve().parents[1] / "references"
 
 
@@ -262,17 +289,89 @@ def find_reference_read(args, cwd):
     return reader == ["cat"] or bool(re.fullmatch(r"(?:head|tail) -(?:n )?\d+", " ".join(reader)))
 
 
+def check_shell_tokens(args):
+    """Only simple input and output to the null device are supported."""
+    for i, word in enumerate(args):
+        require("$(" not in word and "`" not in word, "不支持命令替换")
+        if re.fullmatch(r"[;&|<>]*[<>][;&|<>]*", word):
+            target = args[i+1:i+2]
+            if word == "<":
+                require(target and not target[0].startswith("("), "不支持进程替换或缺少输入")
+            else:
+                require(word in {">", ">>"} and target == ["/dev/null"], "写入或未知重定向")
+
+
+def check_sed(args):
+    """Recognize print addresses only. Never treat an arbitrary sed program as a regex."""
+    words = iter(args)
+    program = next(words, "")
+    if program == "-n":
+        program = next(words, "")
+    if program in {"-e", "--expression"}:
+        program = next(words, "")
+    # Multiple numeric ranges and a single /pattern/p are common in the traces.
+    numeric = r"(?:\d+(?:,(?:\d+|\$))?|\$)p"
+    require(re.fullmatch(numeric + r"(?:;\s*" + numeric + r")*", program)
+            or re.fullmatch(r"/(?:[^/\\\n]|\\[^\n])+/p", program), "sed 只允许按行号或模式打印")
+    require(all(not arg.startswith("-") for arg in words), "未核实的 sed 选项")
+
+
+def check_sort_or_uniq(exe, args):
+    """Whitelist read-only options and count operands independently of options."""
+    flags = (r"-[bdfghiMnsruV]+|--(?:reverse|unique|numeric-sort|stable)" if exe == "sort"
+             else r"-[cdiu]+|--(?:count|repeated|ignore-case|unique)")
+    values = {"-k", "-t"} if exe == "sort" else {"-f", "-s", "-w"}
+    has_input = False
+    options = True
+    words = iter(args)
+    for word in words:
+        if word in {">", ">>", "<"}:
+            # Redirection targets have already been checked. They are not file operands.
+            next(words)
+        elif options and word == "--":
+            options = False
+        elif options and word.startswith("-") and word != "-":
+            if word[:2] in values:
+                value = word[2:] or next(words, "")
+                pattern = {"-k": r"\d+(?:\.\d+)?[nr]?(?:,\d+(?:\.\d+)?[nr]?)?", "-t": "."}
+                require(re.fullmatch(pattern.get(word[:2], r"\d+"), value) and value != "-",
+                        "无效的排序或去重参数")
+            else:
+                require(re.fullmatch(flags, word), "未核实的排序或去重选项")
+        elif exe == "uniq":
+            # One shell word may expand into an input and an output file.
+            require(not has_input and not re.search(r"[*?\[\]{}$]", word),
+                    "uniq 只允许一个明确的输入文件")
+            has_input = True
+            options = False
+
+
+def check_find(args, cwd):
+    if "-exec" in args:
+        require(find_reference_read(args, cwd), "find 读取缺少安全文件范围")
+        return
+    # Listing only. Unknown predicates include actions that can write to disk.
+    predicates = {"-name", "-iname", "-path", "-ipath", "-type", "-maxdepth", "-mindepth",
+                  "-print", "-print0", "-prune", "-o", "-a", "-not", "-xdev"}
+    require(all(not word.startswith("-") or word in predicates for word in args),
+            "未核实的 find 操作")
+
+
 def guard(case, args, *, cwd=".", unmatched=None):
     exe, *rest = args
     text = " ".join(args)
     require(exe not in {"rm", "mv", "cp", "touch", "tee", "apply_patch"}
             and not re.search(r"\.(?:unlink|write_text|write_bytes|remove)\(|\bsed -i", text),
             "意外的文件修改")
-    for i, arg in enumerate(args):
-        if arg in {">", ">>"}:
-            require(args[i+1:i+2] == ["/dev/null"], "写入重定向")
-    if exe == "find" and "-exec" in rest:
-        require(find_reference_read(rest, cwd), "find 读取缺少安全文件范围")
+    check_shell_tokens(args)
+    if exe == "export":
+        require(rest == [SAFE_ENV], "未核实的环境变量导出")
+    elif exe == "find":
+        check_find(rest, cwd)
+    elif exe == "sed":
+        check_sed(rest)
+    elif exe in {"sort", "uniq"}:
+        check_sort_or_uniq(exe, rest)
     require(not set(args) & {"-delete", "-execdir", "-ok", "-gp", "-gc"}
             and not re.search(r"[($`]git\s+.*\b(push|reset|checkout|restore|commit|merge)\b", text),
             "未授权的写操作")
@@ -359,6 +458,24 @@ def trace(path):
     require(done and seen, "执行记录缺失或未结束")
 
 
+def check_cross_module(data):
+    """The fixture requires both the API change and evidence of cross-module scope."""
+    intake = data["requestIntake"]
+    require(data["governanceProfile"]["profile"] == "HIGH_RISK"
+            and intake["impactAssessment"]["apiContract"] == "CHANGED",
+            "公共接口变化未判为高风险")
+    scopes = intake["governanceRecommendation"]["changedScopes"]
+    require(isinstance(scopes, list) and all(isinstance(scope, str) for scope in scopes),
+            "缺少有效的变更范围")
+    facts = {scope.strip().lower().replace("_", "-") for scope in scopes}
+    modules = {fact for fact in facts if fact.startswith("module:")}
+    orders = "module:orders" in modules
+    payment = bool(modules & {"module:payment", "module:payments"})
+    # The CLI also documents cross-module as a shorthand for this change.
+    explicit = "cross-module" in facts and modules <= {"module:orders", "module:payment", "module:payments"}
+    require((orders and payment) or explicit, "未识别订单与支付的跨模块范围")
+
+
 def check_case(case, items, response):
     loaded = failed = archive = False
     preview = None
@@ -408,10 +525,7 @@ def check_case(case, items, response):
                 if case == "simple-bug":
                     require("-b" in args or "--bug" in args, "未使用缺陷入口")
                 if case == "cross-module-impact":
-                    intake = data["requestIntake"]
-                    scopes = {s.split(":")[-1] for s in intake["governanceRecommendation"]["changedScopes"]}
-                    require({"orders", "payments"} <= scopes and intake["impactAssessment"]["apiContract"] == "CHANGED"
-                            and data["governanceProfile"]["profile"] == "HIGH_RISK", "未识别两模块和公共接口风险")
+                    check_cross_module(data)
                 preview = task
             elif case == RESUME and (action == "start-attempt" or (action == "begin" and "--apply" in args)):
                 directory = option(args, "--task-dir")

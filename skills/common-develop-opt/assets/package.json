@@ -1,6 +1,6 @@
 {
   "name": "common-develop-opt",
-  "version": "0.6.2",
+  "version": "0.6.3",
   "python": ">=3.9",
   "protocolVersion": 1,
   "digestAlgorithm": "sha256-path-bytes-manifest-v1"

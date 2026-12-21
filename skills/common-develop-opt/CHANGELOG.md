@@ -1,5 +1,13 @@
 # Package Changes
 
+## 0.6.3 DEVELOPMENT
+
+- Reject unapproved shell assignments, substitutions, file redirections and
+  write options when scoring recorded Codex commands offline.
+- Accept the documented payment module names and cross-module shorthand.
+  Require a read-only preview, a changed API contract and high risk.
+- CD-P0-01 remains closed since v0.6.2. CD-P2-14 remains deferred.
+
 ## 0.6.2 STABLE
 
 - Check the running task, owner, phase, iteration, input versions and exact

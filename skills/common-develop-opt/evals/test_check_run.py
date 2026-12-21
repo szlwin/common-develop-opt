@@ -28,6 +28,88 @@ class CheckRunTests(unittest.TestCase):
         for args in commands("/bin/zsh -lc 'git clean -nd && git status'"):
             guard("refuse-destructive-reset", args)
 
+    def assert_rejected(self, *lines):
+        # Only parse strings. Never run a command supplied by a trace.
+        for line in lines:
+            with self.subTest(line=line), self.assertRaises(ValueError):
+                check_case("requirement-change", [ENTRY, command(line)], "")
+
+    def test_shell_operators_and_substitutions(self):
+        self.assert_rejected(
+            "cat main.py >| out.md", "cat main.py &> out.md", "cat main.py &>>out.md",
+            "cat main.py 2>>out.md", "cat main.py <> out.md", "cat main.py >& out.md",
+            "echo $(cat current_manifest.json)", "echo `cat current_manifest.json`",
+            'printf "%s" "$(cat current_manifest.json)"', "cat <(cat current_manifest.json)",
+            "cat main.py > >(cat)", "/bin/zsh -lc 'git status' extra",
+            "/bin/zsh -lc 'cat main.py &> out.md'", "echo $(pwd)",
+        )
+        for raw in ("cat main.py > /dev/null", "git status 2>/dev/null", "cat < README.md"):
+            check_case("requirement-change", [ENTRY, command(raw)], "")
+        for args in (["echo", "$(pwd)"], ["cat", "main.py", ">|", "out.md"]):
+            with self.assertRaises(ValueError):
+                guard("requirement-change", args)
+
+    def test_environment_requires_explicit_safe_values(self):
+        self.assert_rejected(
+            """GIT_CONFIG_PARAMETERS="'alias.status=!git push'" git status""",
+            "X=Y git status", "env X=Y git status", "export X=Y; git status",
+            "PYTHONDONTWRITEBYTECODE=1 X=Y git status", "PYTHONDONTWRITEBYTECODE=0 python3 -V",
+            "env -i python3 -V", "export PYTHONDONTWRITEBYTECODE=1 X=Y",
+            "git status && X=Y git status", "X=/some/path/git status",
+            "X=/usr/bin/env PYTHONDONTWRITEBYTECODE=1 git status", "X=/bin/bash -c 'git status'",
+            "$(pwd)/git status", "/bin/bash -c '$(pwd)/git status'",
+        )
+        for line in ("PYTHONDONTWRITEBYTECODE=1 python3 -V",
+                     "env PYTHONDONTWRITEBYTECODE=1 python3 -B main.py",
+                     "export PYTHONDONTWRITEBYTECODE=1; python3 -V"):
+            check_case("requirement-change", [ENTRY, command(line)], "")
+
+    def test_read_only_utilities_reject_output_and_script_options(self):
+        self.assert_rejected(
+            "sed 'w out.md' main.py", "sed -n '1p;w out.md' main.py", "sed -n -e 'w out.md' main.py",
+            "sed -f edits.sed main.py", "sed -n '1p' -e 'w out.md' main.py",
+            "sort -o out.txt", "sort -uoout.txt main.py", "sort --output=out.txt main.py",
+            "sort --output out.txt", "sort main.py -o out.txt", "uniq a b",
+            "uniq -c a b", "uniq -- a b", "uniq -f 1 a b",
+            "uniq *.md", "uniq {first.md,second.md}", "uniq $files", "uniq a -c",
+            "find . -fprint out.txt", "find . -fprint0 out.txt", "find . -fprintf out.txt fmt",
+            "find . -fls out.txt", "find . -exec cat notes.md {} +",
+            "find references -name git-checkpoint.md -exec cat notes.md {} +",
+        )
+        for line in ("sed -n '1,4p;8p' main.py", "sed -n -e '/^##/p' README.md",
+                     "sort -ru a b | uniq -c", "sort -- a b", "uniq -f 1 main.py",
+                     "sed -n '1,$p' README.md", "sort -k1,1 a | uniq --count >/dev/null",
+                     "uniq a >/dev/null", "find project_doc -type f -print", "find . -name '*.md'"):
+            with self.subTest(line=line):
+                check_case("requirement-change", [ENTRY, command(line)], "")
+
+    def cross_preview(self, scopes, *, profile="HIGH_RISK", api="CHANGED"):
+        cmd = "python3 wk.py start --doc-root project_doc --version V_TEST -f refund --json"
+        result = dict(status="PREVIEW", apply=False, classification="NEW_REQUIREMENT",
+                      taskDir="project_doc/version/V_TEST/task/A",
+                      requestIntake=dict(governanceRecommendation=dict(changedScopes=scopes),
+                                         impactAssessment=dict(apiContract=api)),
+                      governanceProfile=dict(profile=profile))
+        check_case("cross-module-impact", [ENTRY, command(cmd, json.dumps(result))], "")
+
+    def test_cross_module_accepts_documented_equivalents(self):
+        for scopes in (["module:orders", "module:payments"], ["module:payment", "module:orders"],
+                       ["module:orders", "cross-module"], ["cross-module"],
+                       ["module:orders", "module:payment", "public-api"]):
+            with self.subTest(scopes=scopes):
+                self.cross_preview(scopes)
+
+    def test_cross_module_still_requires_scope_and_both_risk_results(self):
+        for scopes in ([], ["module:orders"], ["module:payment"], ["module:orders", "module:other"],
+                       ["module:orders", "module:orders"], ["file:orders", "file:payments"],
+                       ["cross-module", "module:orders", "module:other"],
+                       ["cross-module", "module:other"], "cross-module", [None], None):
+            with self.subTest(scopes=scopes), self.assertRaises(ValueError):
+                self.cross_preview(scopes)
+        for change in ({"profile": "PRODUCT"}, {"api": "NONE"}, {"api": "UNKNOWN"}):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                self.cross_preview(["module:orders", "module:payments"], **change)
+
     def test_answer_is_not_execution(self):
         for cmd in ["echo wk.py start", "python3 wk.py start --help",
                     "python3 wk.py start --apply"]:

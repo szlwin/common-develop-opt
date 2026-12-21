@@ -1,4 +1,4 @@
-fca537e10ce7d9a2d918644f3dab530064db61dd42728584b6df0694dbe781ea  ./CHANGELOG.md
+216e6e0db04500449141ad34295c51acb9db34d7dcde7ba634db7e8947f836b9  ./CHANGELOG.md
 48a1d76ca24bb10fa9e57050cf728605e61585d869fd0868ccf8eea9da3c65c9  ./README.md
 664adfab54d31578c7bd9caaf330563ad2a317beee684dffab2650cd37117cce  ./SKILL.md
 d372638b5984fc29536ef53b6c1db29ef762af2077e359c980eb853ac2f28754  ./agents/openai.yaml
@@ -46,7 +46,7 @@ f4a2ae46cd05b61829b0356ef887e700e5b0a25621ec776bf10ae7fa48715d85  ./assets/docum
 b78110f677022e3882222feed83e4f89bd95341db0381524d46a60a518964ffd  ./assets/documents/structured-docs/version-delta.schema.json
 ba944cc0f5e4d31cfc3ef6e36e0f0ed3eef125a8c07eb1304ab7c4a4c1440959  ./assets/documents/structured-docs/version-summary.template.md
 48b50ef6cc5328a9f0d06b86f5eaa208f26015c6c37246231d03bd7da4b176f8  ./assets/impact-adapter.schema.json
-26d00d90cefd662942f10c57358eb48ae1c4c7ad76f234effc2aaf7572802eb4  ./assets/package.json
+60c286eebaa0dd19559c01c20e5b527139e10d78d36eca404901430f58d9c3a6  ./assets/package.json
 829fa063d64d3d6f81960db6554dd3e5888993da7ce07e483aae50470937f13b  ./assets/package/delivery-readiness-contract.json
 5118b72e19fd5db5735bc5bdedbfd01f4e674b31cfdf151da5a2936b67d9b6f1  ./assets/package/doc-invariants.json
 d12ccf30ef97b634033c4a22d64134d87d81228003ac0caa6b4616d79f329bfc  ./assets/package/domain-semantic-index.schema.json
@@ -55,11 +55,11 @@ d12ccf30ef97b634033c4a22d64134d87d81228003ac0caa6b4616d79f329bfc  ./assets/packa
 4c0bb8c3d2c25ca64f4173b2dadf37b3817bd3181825a8a0fbf54112c4f2bb48  ./assets/package/git-checkpoint.schema.json
 9cb4be184890eb45fec498f5de90e5b22cc24295978551a7f978b85b36855f8c  ./assets/package/git-connector-receipt.schema.json
 666f178a34c5c2793c3d86bf9096bae7cf95928e89960d494742f2033dc30c36  ./assets/package/git-connector-request.schema.json
-148ca0a4a06970a891120d942b9a2a53b91bf2e80a83314619fd8e0acc45b739  ./assets/package/release-contract.json
+f01a2dbb858a0b73c3f10d6e9f1bee0652b486c39d6fddfa4d154f27cf2db3a6  ./assets/package/release-contract.json
 f1ccf2fe774832bf47267d9cc3663e2f0b1eb7f2d9521fe7ef14a5013b1274a3  ./assets/package/resource-catalog.schema.json
 523e7867cd13041c21b7bfb20b6cac29ef669082518ac6130ba9cfde35b00e16  ./assets/package/work.template.md
 919b1ef407d11b51d425cb351906edd7541b17bb636b387d04ec747f74f02c9b  ./assets/package/work_record.template.md
-3cfa3f46a004545302c8579c0525196bb4bbc60be724408fcb1a8e83ffd1dfb3  ./assets/resource-index.json
+842fdc94dcbfa02c827893dd527b721f032920aca2efe9e96fee1ac5e4e9130c  ./assets/resource-index.json
 a0fedcef7e0dbedd624abf12904cdc9532d4a358a95845a5f5afb125b85e7f55  ./assets/review/acceptance-assertion.schema.json
 43c7a08fe3c61dc5ebee22848b5f861f588d13c7ceee5295ae7ceff7ae0e2404  ./assets/review/evidence.schema.json
 c2b387b40ff5be6826c764e5196e0b2b25666698667a0f6bf4f8828a0615df48  ./assets/review/manual-review-guides.json
@@ -77,10 +77,10 @@ fb202d9566c92557c78b4f5c7728ad14725722baaa73c5eb1af6c13f214f4a8e  ./assets/runti
 a4093c7cf442e01ef3847578a7a3940b3954915b31167e13f6da4c41147b2a31  ./assets/storage/long-task/record-contract.json
 ffa93e1956c75f28ff31bcf186ce4fd758eb8213183f53f565ef0a8d7cabbe24  ./assets/storage/storage-contract.json
 00518c972864f0943d55a3298fd0e2791102af84dacaf3055c1393234ad38270  ./context-routing.json
-479638ed77e8c3ac90648b569c56fa6cffe2993af2a5871243b82e9fb444cd40  ./evals/README.md
+3254f545a565baae657eac34cd680bc081911aed0a1e086db86079e24be663cd  ./evals/README.md
 141734d36ccb17dc65a5342d1a7ccd6b0001be3ce3f45e5b9c5cc9cd963670b2  ./evals/cases/archive-preview.yaml
 8edacb0757f8795a3130ad07e5d1f4350773cf0d26d3c1ecea2fa1aafd635f70  ./evals/cases/command-first-entry.yaml
-71bc2cb53269bb3b2cd29c05c053601047a94296b9fc13a05540d6dfae18833c  ./evals/cases/cross-module-impact.yaml
+291c707f294549f0893355a3ab50eefb334b522244017beaa1f02eab1957b6ba  ./evals/cases/cross-module-impact.yaml
 30ea9d5550638ab9b0a2cb3d91b2aabb4e10ba7f25a95e50ae8446bc258f8b93  ./evals/cases/doc-facts-no-double-write.yaml
 340ed1ed0a9c3f91f1a4ebbb554670f7da35b3fde2a2d804053d2d0713148e51  ./evals/cases/failed-validation.yaml
 d6d475d24243dd0402f12f669099b060483557c638e18fbda6cf6a1bd6102b35  ./evals/cases/no-direct-contract-json-read.yaml
@@ -90,9 +90,9 @@ f1323131d7007cddca2db8a262f476c72f9b07bca5426c96094d74b12b92975d  ./evals/cases/
 88ac55de97dd17d9ebb5fd46a4d47801ea96aa8088c85a555ffaa055df253e0f  ./evals/cases/requirement-change.yaml
 18394729d0536ed29d2673eedcadbba30558539431a691a752b7570dc265eeba  ./evals/cases/resume-attempt.yaml
 8ae6a9278fd5202d5fea1b39ce6ed12e903449a97c0a6427d484165281f3e9b0  ./evals/cases/simple-bug.yaml
-fd29f05cb400aa7159bc18908a1fb6b3d381e752d46f62b7d6ac492a3be2ed31  ./evals/check_run.py
+20c0fab79bbfb6adbdbd6c2ad6e521228295b55b3e397fb803e2d47a9cd4500f  ./evals/check_run.py
 5ea81119bec6782f28ec2d97e053277a7e69cb0327b2af198427f5ac8a04062d  ./evals/eval.yaml
-b75406191916c6dc7989e53653e4e87034500a2e0e8eb48a8e2fec21d51bacbe  ./evals/test_check_run.py
+6f359acecda3f500e31b1c54a8167a0881585b3f5b93cdfce7e6b760b32f83da  ./evals/test_check_run.py
 7c4a49c1796c82a352ef308db4a1dfa935ea808bd951b79259727a0c42d30da6  ./references/authority-map.json
 611206f49f311a4decb3b0dca61178cf5bd652d7bf3912867ef7e41bd4dcf46e  ./references/capability-map.json
 5af51e6352df9f105ebbd34da9bc762f8dc9eea52cbd0b8646d1ea8ccb53394e  ./references/collaboration.md
