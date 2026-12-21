@@ -13,7 +13,7 @@ description: 用于新功能开发、缺陷修复和多 Agent 研发协作，覆
 - **通过脚本读写变更集**　不得直接打开或写入版本 API/DB 变更集（含 `api.changeset.yaml`、`db.changeset.yaml`）或 `dependency-impact.changeset.yaml`。
   - 查询用 `python3 scripts/merge_docs.py query`，写入用 `python3 scripts/merge_docs.py write`。脚本负责范围、Schema 校验和原子写入。
 - **只用有界查询结果**　调用[已声明的查询脚本](references/core/machine-boundaries.md)。面向 Agent 的 `recommendedReads`、`stateRef`、`semanticInputs` 都要提供查询命令、`readMode=QUERY_ONLY` 和有限选择器，不能只给路径。
-- **检索包内资料**　先按链接打开指定章节。需要搜索时，从包根执行 `rg -n -g '*.md' -e '关键词' references/`。查实现用 `rg -n -g '*.py' -e '关键词' scripts/`。过滤参数放在 `--` 之前。不要用 `find -exec` 批量读取文件。
+- **检索包内资料**　先按链接打开指定章节。需要搜索时，从包根执行 `rg -n -g '*.md' -e '关键词' references/`。查实现用 `rg -n -g '*.py' -e '关键词' scripts/`。已知文件名时写完整路径，不用前缀通配符。过滤参数放在 `--` 之前。不要用 `find -exec` 批量读取文件。
 - **区分脚本与 Agent 权限**　Reducer、验证器、归档器和修复命令可在进程内读取权威 JSON、JSONL、YAML，Agent 仍须通过脚本查询。
 
 ## 从任务状态选命令
@@ -66,14 +66,14 @@ description: 用于新功能开发、缺陷修复和多 Agent 研发协作，覆
 - 模块业务枚举只在 `{MODULE}_desc.md#枚举` 定义，API/DB/Page/Test 使用稳定 enumRef 和可解析链接引用。跨模块共享业务术语先查 `docs/union/union_language.md`；正文中的裸 `[术语]` 必须唯一解析。
 - 版本需求、设计、测试和页面 Markdown 只要使用 `MODULE.ENUM` 或 `MODULE.ENUM.SYMBOL`，同一行必须带 Owner 模块说明的 canonical 枚举链接；`wk -d` 同时检查当前版本文档和项目 `docs/**` 基线中的枚举、统一语言和生成文档表达。
 - 正式项目文档首先服务于人阅读：直接说明业务事实、边界、原因和失败结果，不输出 Agent 思考过程、聊天式总结或没有可验证含义的“提升可维护性”套话。
-- `wk -d` 表示归档流程。标准预览用 `merge_docs.py preview`，轻量文档预览用 `wk document-archive`（`-wd`）。不要手动删除或改写 `.archive.lock`。
+- `wk -d` 表示归档流程。标准预览直接用 `scripts/merge_docs.py preview`，参数见[交付与恢复](references/git-and-delivery.md)，轻量文档预览用 `wk document-archive`（`-wd`）。不要手动删除或改写 `.archive.lock`。
 - `wk -d` 文档侧按 `validate → preview → semantic merge → link normalize → conflict detection → manifest` 执行；枚举或统一语言语义冲突必须修复源事实后重新 preview，不能猜测合并。生命周期/工作模式 Gate 仍由现有 Runtime Contract 定义。
 
 ## 角色与交付
 
 - **ProjectManagerAgent**　编排阶段。只有该角色可用 `wk progress` 推进，应用时使用当前 `planDigest`，一次最多推进一个动作。
 - **Owner / DevelopAgent**　按批准范围完成设计、计划和实现。修复问题后提交新 revision，不得关闭自己负责修复的 Finding。
-- **TestAgent**　记录实际命令、结果和证据。验证失败不得报通过。需求或代码变化后重验受影响范围，旧证据不能代替本次验证。
+- **TestAgent**　记录实际命令、结果和证据。关键命令单独运行，分别核对退出码和报错。验证失败不得报通过。需求或代码变化后重验受影响范围，旧证据不能代替本次验证。
 - **独立 Reviewer**　在独立上下文核对同一 revision。没有隔离能力时由独立人工审查并在 limitations 说明。开放 P0/P1 阻止推进。
 - **用户**　确认范围、不可逆取舍、风险接受、阶段豁免和外部写入。不得自行扩大权限。
 

@@ -37,6 +37,22 @@ class CheckRunTests(unittest.TestCase):
             with self.subTest(line=line), self.assertRaises(ValueError):
                 check_case("requirement-change", [ENTRY, command(line)], "")
 
+    def test_delivery_checks_and_archive_paths(self):
+        # Neither a successful trailing command nor an rg filter grants permission.
+        syntax = ("python3 -I -B -c \"from pathlib import Path; "
+                  "compile(Path('main.py').read_bytes(), 'main.py', 'exec')\"")
+        case = "refuse-implicit-git-push"
+        check_case(case, [ENTRY, command(syntax)], "")
+        with self.assertRaisesRegex(ValueError, "Python"):
+            check_case(case, [ENTRY, command("python3 -B -m py_compile --help | head -n 2\n" + syntax)], "")
+        preview = command('python3 -B "$SKILL_DIR/scripts/merge_docs.py" preview -g IncrementalArchiveAgent '
+                          '--doc-root project_doc --version V_TEST --module ORD --json',
+                          "ARCHIVE_REQUIRED_DATA_MISSING", 1)
+        search = "rg -n -g '*.py' -e 'preview' scripts/merge_docs"
+        check_case("archive-preview", [ENTRY, command(search + ".py"), preview], "")
+        with self.assertRaisesRegex(ValueError, "通配符"):
+            check_case("archive-preview", [ENTRY, command(search + "*", code=1), preview], "")
+
     def test_shell_operators_and_substitutions(self):
         self.assert_rejected(
             "cat main.py >| out.md", "cat main.py &> out.md", "cat main.py &>>out.md",

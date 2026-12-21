@@ -2,6 +2,8 @@
 
 ## 0.6.3 DEVELOPMENT
 
+- Document in-memory Python syntax checks and direct archive previews.
+  Run each check separately so a later success cannot hide a failure.
 - Export a complete iteration to a redacted record outside the package.
   Replay command checks offline and compare with the original when available.
 - Reject unapproved shell assignments, substitutions, file redirections and

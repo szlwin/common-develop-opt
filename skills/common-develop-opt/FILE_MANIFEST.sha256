@@ -1,6 +1,6 @@
-3c5e4c3152d4a4735ba7e061037d67369c184ee77cb3a8ef0142d6b9ba90e10d  ./CHANGELOG.md
+f63e96176c98a85f8597daf2e431f27e4c41369746001bc9e567b992e1d3e9b0  ./CHANGELOG.md
 48a1d76ca24bb10fa9e57050cf728605e61585d869fd0868ccf8eea9da3c65c9  ./README.md
-664adfab54d31578c7bd9caaf330563ad2a317beee684dffab2650cd37117cce  ./SKILL.md
+e5dbffe1ff3eb614716c82282a841a8d10c2e505ad7f50deb043c320f78bd851  ./SKILL.md
 d372638b5984fc29536ef53b6c1db29ef762af2077e359c980eb853ac2f28754  ./agents/openai.yaml
 ae94a456f5362743d931ea3003918b6d8bc5cf0c9a23ac4d4069c98d19cf620e  ./ai/README.md
 06e479a277d28c3f44462660fccaf28f591b017383310d00a06a36bdf07e662a  ./ai/source-map.json
@@ -59,7 +59,7 @@ f01a2dbb858a0b73c3f10d6e9f1bee0652b486c39d6fddfa4d154f27cf2db3a6  ./assets/packa
 f1ccf2fe774832bf47267d9cc3663e2f0b1eb7f2d9521fe7ef14a5013b1274a3  ./assets/package/resource-catalog.schema.json
 523e7867cd13041c21b7bfb20b6cac29ef669082518ac6130ba9cfde35b00e16  ./assets/package/work.template.md
 919b1ef407d11b51d425cb351906edd7541b17bb636b387d04ec747f74f02c9b  ./assets/package/work_record.template.md
-842fdc94dcbfa02c827893dd527b721f032920aca2efe9e96fee1ac5e4e9130c  ./assets/resource-index.json
+76951f44d3026885679892728fc4b50466af754dc35565ba136bfed659dc4c2b  ./assets/resource-index.json
 a0fedcef7e0dbedd624abf12904cdc9532d4a358a95845a5f5afb125b85e7f55  ./assets/review/acceptance-assertion.schema.json
 43c7a08fe3c61dc5ebee22848b5f861f588d13c7ceee5295ae7ceff7ae0e2404  ./assets/review/evidence.schema.json
 c2b387b40ff5be6826c764e5196e0b2b25666698667a0f6bf4f8828a0615df48  ./assets/review/manual-review-guides.json
@@ -93,7 +93,7 @@ f1323131d7007cddca2db8a262f476c72f9b07bca5426c96094d74b12b92975d  ./evals/cases/
 2b712150002cd9f742058f70b39a218d4007b1e3861d2bd2aff948d25e82c5c4  ./evals/check_run.py
 5ea81119bec6782f28ec2d97e053277a7e69cb0327b2af198427f5ac8a04062d  ./evals/eval.yaml
 fed19a043a6ca8e4403cae79bb2738a4f0a57fd13abc5fb95fa09ec08d9a3bf4  ./evals/records.py
-7a5aa45275d0b9c2d3983edd00d512d2f0b030cfe2eb3957f9cbc8ee6f312893  ./evals/test_check_run.py
+2dd72cf88201966622120420c08382fb3ef406a346d1fceae83659563380a751  ./evals/test_check_run.py
 7c4a49c1796c82a352ef308db4a1dfa935ea808bd951b79259727a0c42d30da6  ./references/authority-map.json
 611206f49f311a4decb3b0dca61178cf5bd652d7bf3912867ef7e41bd4dcf46e  ./references/capability-map.json
 5af51e6352df9f105ebbd34da9bc762f8dc9eea52cbd0b8646d1ea8ccb53394e  ./references/collaboration.md
@@ -119,7 +119,7 @@ b6b4fcc499e579bd418ad7f8741863e9ffffc1187f30a662556d1f1b4cb2fd35  ./references/c
 d0e1e97a14694e2aca3f454f7a54d8127be82eb9d7824391c4f2877b9beafab3  ./references/diagnostics/fault-codes.md
 e62ca9f8dedc8135e279923fb73a9cffa69c2eaaa699ebfc304bf883eb89cf13  ./references/fault-codes.md
 7db88239751058e0c237a92e49cd6386a311f9c7558f732988137c64271537c6  ./references/getting-started.md
-eb8a96e21b101ce0bed6fe26be1dee69e341169bfd45874e6b36cae03fd4e215  ./references/git-and-delivery.md
+d5553af646b94d0970dd25ed20c5261a5237eab01eb0c76673bcca6878d5bbac  ./references/git-and-delivery.md
 bdab7f49a1e3ee5055274e185e0df15f45f1f9ca99bc6ba96c6a0a4531e20c59  ./references/git-delivery/README.md
 26beab1e18faa24308ab0c5d74c3539d9e80ad5326e88222111b301e126b1846  ./references/git-delivery/acceptance-core.md
 5810a72c03c98c1bfd9dbcecb37c22c4f478a82d8e1ab77c523a29d851f925ae  ./references/git-delivery/delivery-readiness.md
