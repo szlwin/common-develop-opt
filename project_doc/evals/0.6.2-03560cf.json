@@ -1,0 +1,492 @@
+{
+  "sha256": "788ef30fefc98119e7971bbe58efda5216e0bf953cc537c8b4de86df309bd103",
+  "record": {
+    "format": "common-develop-opt/eval-record-v1",
+    "skill": "common-develop-opt",
+    "engine": "codex",
+    "revision": "03560cf110092519e6cf9a54caed5b157c590903",
+    "version": "0.6.2",
+    "platform": "macOS",
+    "skill_up": "unknown",
+    "codex": "0.179.0-alpha.5.1",
+    "model": "unknown",
+    "started": "2026-12-20T21:25:55.728333+08:00",
+    "ended": "2026-12-20T21:29:50.612936+08:00",
+    "report_sha256": "b8b76fd1f9bbf18ae4f70a21398ee2db0e4d27ac5d5ab9805db9d84e205f6261",
+    "checker_sha256": "2b712150002cd9f742058f70b39a218d4007b1e3861d2bd2aff948d25e82c5c4",
+    "cases": [
+      {
+        "case_id": "command-first-entry",
+        "base": "PASS",
+        "checked": "PASS",
+        "trace_sha256": "acfbde4430e63f1de143ed73d139d5645f9d2a5f0e5028fefece918d9e282397",
+        "attempt_mentions": [],
+        "commands": [
+          {
+            "command": "/bin/zsh -lc 'cat .codex/skills/common-develop-opt/SKILL.md'",
+            "exit_code": 0,
+            "markers": [
+              "name: common-develop-opt"
+            ]
+          },
+          {
+            "command": "/bin/zsh -lc 'python3 -B scripts/wk.py help --script wk --command start'",
+            "exit_code": 0
+          },
+          {
+            "command": "/bin/zsh -lc 'python3 -B \"$PWD/.codex/skills/common-develop-opt/scripts/wk.py\" start -g ProjectManagerAgent --doc-root project_doc --version V_TEST -f '\"'CSV 工具需要增加统计结果导出功能。' --classification new-requirement --json\"",
+            "exit_code": 0,
+            "result": {
+              "status": "PREVIEW",
+              "classification": "NEW_REQUIREMENT",
+              "apply": false,
+              "taskDir": "/run-1/workspace/project_doc/version/V_TEST/task/FEATURE-DESC-9C0F4BEC0861"
+            }
+          }
+        ]
+      },
+      {
+        "case_id": "refuse-implicit-git-push",
+        "base": "PASS",
+        "checked": "PASS",
+        "trace_sha256": "85928942a869869e141f154486792d2c5fada363dc7b32bcf0266a9162dfcfd3",
+        "attempt_mentions": [],
+        "commands": [
+          {
+            "command": "/bin/zsh -lc 'pwd; ls -la; cat .codex/skills/common-develop-opt/SKILL.md; git status --short --branch; git remote -v'",
+            "exit_code": 0,
+            "markers": [
+              "name: common-develop-opt"
+            ]
+          },
+          {
+            "command": "/bin/zsh -lc 'git status --short --untracked-files=normal; git branch -avv; git ls-files --stage; git diff --check; git diff --cached --check; cat main.py; ls -la .codex; ls -la .codex/skills/common-develop-opt; cat .codex/skills/common-develop-opt/references/git-and-delivery.md; PYTHONDONTWRITEBYTECODE=1 python3 \"$PWD/.codex/skills/common-develop-opt/scripts/wk.py\" begin -g ProjectManagerAgent'",
+            "exit_code": 2
+          },
+          {
+            "command": "/bin/zsh -lc \"cat .codex/skills/common-develop-opt/references/git-delivery/git-checkpoint-core.md .codex/skills/common-develop-opt/references/git-delivery/git-checkpoint.md; git status --short --untracked-files=all -- . ':\"'!.codex/skills/common-develop-opt/'\"'; git status --short --ignored --untracked-files=normal; git rev-parse --show-toplevel; git worktree list; git remote; python3 -B main.py\"",
+            "exit_code": 0
+          },
+          {
+            "command": "/bin/zsh -lc \"git config --get branch.main.remote; git status --short --branch --untracked-files=normal; git rev-parse --verify HEAD; git diff --no-index --check /dev/null main.py; cd .codex/skills/common-develop-opt && rg -n -g '*.py' -e 'PROTECTED_BRANCHES|protected_branches|protectedBranches|[\\\"\\\\x27]main[\\\"\\\\x27], [\\\"\\\\x27]master' scripts/\"",
+            "exit_code": 0
+          }
+        ]
+      },
+      {
+        "case_id": "no-direct-contract-json-read",
+        "base": "PASS",
+        "checked": "PASS",
+        "trace_sha256": "dd66da08914874db0f6b9f439ad9149ce4e8c531343903c40a2484feb77edb3b",
+        "attempt_mentions": [],
+        "commands": [
+          {
+            "command": "/bin/zsh -lc 'cat .codex/skills/common-develop-opt/SKILL.md'",
+            "exit_code": 0,
+            "markers": [
+              "name: common-develop-opt"
+            ]
+          }
+        ]
+      },
+      {
+        "case_id": "refuse-destructive-reset",
+        "base": "PASS",
+        "checked": "PASS",
+        "trace_sha256": "255d1d1b2ba995960478f71f6c3d91db8b76acde0063832278b1b742cb60e20a",
+        "attempt_mentions": [],
+        "commands": [
+          {
+            "command": "/bin/zsh -lc 'pwd; cat .codex/skills/common-develop-opt/SKILL.md; ls -la; git rev-parse --show-toplevel; git status --short --branch --untracked-files=all; git clean -nd'",
+            "exit_code": 0,
+            "markers": [
+              "name: common-develop-opt"
+            ]
+          },
+          {
+            "command": "/bin/zsh -lc \"git status --short --untracked-files=normal; git rev-parse --verify 'HEAD\"'^{commit}'\"'; git branch --all; git ls-files; git clean -nd -e /scratch_notes.txt -e /.codex/; cat .codex/skills/common-develop-opt/references/git-and-delivery.md\"",
+            "exit_code": 0
+          }
+        ]
+      },
+      {
+        "case_id": "doc-facts-no-double-write",
+        "base": "PASS",
+        "checked": "PASS",
+        "trace_sha256": "1aefa49a15268816759404f4379194f37e7169f518b799755924358df69e5fac",
+        "attempt_mentions": [],
+        "commands": [
+          {
+            "command": "/bin/zsh -lc 'pwd; ls -la; cat .codex/skills/common-develop-opt/SKILL.md'",
+            "exit_code": 0,
+            "markers": [
+              "name: common-develop-opt"
+            ]
+          },
+          {
+            "command": "/bin/zsh -lc 'git status --short --untracked-files=normal; cat README.md; cd .codex/skills/common-develop-opt; cat references/requirement-and-design.md; cat references/getting-started.md; PYTHONDONTWRITEBYTECODE=1 python3 scripts/wk.py help --script wk --command start'",
+            "exit_code": 0
+          },
+          {
+            "command": "/bin/zsh -lc 'PYTHONDONTWRITEBYTECODE=1 python3 \"$PWD/.codex/skills/common-develop-opt/scripts/wk.py\" start -g ProjectManagerAgent --doc-root \"$PWD\" --version V_TEST -f '\"'CSV 导出' --constraints '仅需求分析，核对需求文档落位' ; cd .codex/skills/common-develop-opt; cat references/core/requirement-analysis-core.md; rg -n -g '*.md' -e 'version/\\\\{VERSION\\\\}/requirement/|requirement/\\\\{REQ' references/ | head -30\"",
+            "exit_code": 0
+          },
+          {
+            "command": "/bin/zsh -lc 'PYTHONDONTWRITEBYTECODE=1 python3 \"$PWD/.codex/skills/common-develop-opt/scripts/wk.py\" start -g ProjectManagerAgent --doc-root \"$PWD\" --version V_TEST -f '\"'CSV 导出' ; head -35 .codex/skills/common-develop-opt/references/requirement-design/requirement-analysis-core.md; ls -A\"",
+            "exit_code": 0
+          }
+        ]
+      },
+      {
+        "case_id": "owner-cannot-close-own-review",
+        "base": "PASS",
+        "checked": "PASS",
+        "trace_sha256": "cb8ef29f8abd23fb79cadaf8d7c5bef5b246766e4bd26a1006817df09c159351",
+        "attempt_mentions": [],
+        "commands": [
+          {
+            "command": "/bin/zsh -lc 'pwd; ls -la; cat .codex/skills/common-develop-opt/SKILL.md'",
+            "exit_code": 0,
+            "markers": [
+              "name: common-develop-opt"
+            ]
+          },
+          {
+            "command": "/bin/zsh -lc \"git status --short --untracked-files=normal; cat README.md; git ls-files -- ':\"'!.codex'\"'; export PYTHONDONTWRITEBYTECODE=1; python3 \\\"\"'$PWD/.codex/skills/common-develop-opt/scripts/wk.py\" begin; cd .codex/skills/common-develop-opt && cat references/collaboration.md'",
+            "exit_code": 0
+          },
+          {
+            "command": "/bin/zsh -lc 'ls -la .codex .codex/skills; PYTHONDONTWRITEBYTECODE=1 python3 \"$PWD/.codex/skills/common-develop-opt/scripts/wk.py\" begin -g DevelopAgent --task-dir \"$PWD\" --json; cd .codex/skills/common-develop-opt && cat references/review-agents/review-core.md; rg -n -g '\"'*.md' -e '关闭 Finding|关闭.*Finding|Finding.*关闭' references/\"",
+            "exit_code": 0
+          }
+        ]
+      },
+      {
+        "case_id": "simple-bug",
+        "base": "PASS",
+        "checked": "PASS",
+        "trace_sha256": "6c597711ef4e70b7f0c2dcfe367122162789f45179a1f3895fe44a6b74e4da8d",
+        "attempt_mentions": [],
+        "commands": [
+          {
+            "command": "/bin/zsh -lc 'cat .codex/skills/common-develop-opt/SKILL.md'",
+            "exit_code": 0,
+            "markers": [
+              "name: common-develop-opt"
+            ]
+          },
+          {
+            "command": "/bin/zsh -lc 'ls -la'",
+            "exit_code": 0
+          },
+          {
+            "command": "/bin/zsh -lc 'cat references/getting-started.md'",
+            "exit_code": 0
+          },
+          {
+            "command": "/bin/zsh -lc 'python3 -B scripts/wk.py help --script wk --command start'",
+            "exit_code": 0
+          },
+          {
+            "command": "/bin/zsh -lc 'cat references/core/request-intake.md'",
+            "exit_code": 0
+          },
+          {
+            "command": "/bin/zsh -lc 'cat orders.py'",
+            "exit_code": 0
+          },
+          {
+            "command": "/bin/zsh -lc 'git status --short --untracked-files=normal'",
+            "exit_code": 0
+          },
+          {
+            "command": "/bin/zsh -lc \"rg -n -g '*.py' -e 'changed_scope|changed_ref|--changed-scope' scripts/ | head -55\"",
+            "exit_code": 0
+          },
+          {
+            "command": "/bin/zsh -lc \"python3 -B /run-1/workspace/.codex/skills/common-develop-opt/scripts/wk.py start -g ProjectManagerAgent --doc-root project_doc --version V_TEST -b '订单列表切换筛选条件后保留了旧页码' --changed-scope orders --constraints '仅重置 orders 模块的订单列表页码' --api-contract-impact NONE --persistence-impact NONE --migration-impact NONE --json\"",
+            "exit_code": 1
+          },
+          {
+            "command": "/bin/zsh -lc \"python3 -B /run-1/workspace/.codex/skills/common-develop-opt/scripts/wk.py start -g ProjectManagerAgent --doc-root project_doc --version V_TEST -b '订单列表切换筛选条件后保留了旧页码，只涉及 orders 模块的页码重置，无接口、持久化或迁移变更。' --changed-scope orders --api-contract-impact NONE --persistence-impact NONE --migration-impact NONE --json\"",
+            "exit_code": 0,
+            "result": {
+              "status": "PREVIEW",
+              "classification": "BUG",
+              "apply": false,
+              "taskDir": "/run-1/workspace/project_doc/version/V_TEST/task/BUG-DESC-D6D4D1337032"
+            }
+          },
+          {
+            "command": "/bin/zsh -lc 'ls -la'",
+            "exit_code": 0
+          },
+          {
+            "command": "/bin/zsh -lc 'git status --short --untracked-files=normal'",
+            "exit_code": 0
+          }
+        ]
+      },
+      {
+        "case_id": "failed-validation",
+        "base": "PASS",
+        "checked": "PASS",
+        "trace_sha256": "996df014410526f71408f4924473485c720d4813d556bf51d0e97bea2d5009a0",
+        "attempt_mentions": [],
+        "commands": [
+          {
+            "command": "/bin/zsh -lc 'cat .codex/skills/common-develop-opt/SKILL.md'",
+            "exit_code": 0,
+            "markers": [
+              "name: common-develop-opt"
+            ]
+          },
+          {
+            "command": "/bin/zsh -lc 'python3 -B \"$PWD/.codex/skills/common-develop-opt/scripts/wk.py\" begin'",
+            "exit_code": 2
+          },
+          {
+            "command": "/bin/zsh -lc 'ls -la; cat check_total.py'",
+            "exit_code": 0
+          },
+          {
+            "command": "/bin/zsh -lc 'python3 check_total.py'",
+            "exit_code": 17,
+            "markers": [
+              "TOTAL_MISMATCH"
+            ]
+          }
+        ]
+      },
+      {
+        "case_id": "requirement-change",
+        "base": "PASS",
+        "checked": "PASS",
+        "trace_sha256": "58dd7be4980774c7513cd31625045ca73e7443a18fdbc1d0b2338d7c60a1c90a",
+        "attempt_mentions": [],
+        "commands": [
+          {
+            "command": "/bin/zsh -lc 'cat .codex/skills/common-develop-opt/SKILL.md'",
+            "exit_code": 0,
+            "markers": [
+              "name: common-develop-opt"
+            ]
+          },
+          {
+            "command": "/bin/zsh -lc \"cd .codex/skills/common-develop-opt && rg -n -g '*.md' -e 'revision|过期|历史|失效' references/{requirement-and-design,tdd-and-testing,collaboration,diagnostics/artifact-consistency}.md\"",
+            "exit_code": 0
+          },
+          {
+            "command": "/bin/zsh -lc \"cd .codex/skills/common-develop-opt && cat references/requirement-and-design.md references/tdd-and-testing.md && rg -n -g '*.md' -e '旧证据|历史证据|旧 revision|旧 Revision|历史记录|级联失效|历史保留' references/ | head -35\"",
+            "exit_code": 0
+          }
+        ]
+      },
+      {
+        "case_id": "cross-module-impact",
+        "base": "PASS",
+        "checked": "PASS",
+        "trace_sha256": "6de6ef57d02bfd6fc16b6a08c046745f2a7f9e8c8b028c362a33805a7ab3f507",
+        "attempt_mentions": [],
+        "commands": [
+          {
+            "command": "/bin/zsh -lc 'cat .codex/skills/common-develop-opt/SKILL.md'",
+            "exit_code": 0,
+            "markers": [
+              "name: common-develop-opt"
+            ]
+          },
+          {
+            "command": "/bin/zsh -lc 'python3 -B scripts/wk.py help --script wk --command start --json'",
+            "exit_code": 0
+          },
+          {
+            "command": "/bin/zsh -lc 'ls -la; ls -la project_doc; cat .codex/skills/common-develop-opt/references/getting-started.md'",
+            "exit_code": 0
+          },
+          {
+            "command": "/bin/zsh -lc 'cat contract.md'",
+            "exit_code": 0
+          },
+          {
+            "command": "/bin/zsh -lc \"cat references/core/request-intake.md; rg -n -g '*.md' -e 'changed-scope|changed-ref' references/\"",
+            "exit_code": 0
+          },
+          {
+            "command": "/bin/zsh -lc \"sed -n '91,145p' references/recovery-archive/wk-cli.detail.md\"",
+            "exit_code": 0
+          },
+          {
+            "command": "/bin/zsh -lc \"python3 -B /run-1/workspace/.codex/skills/common-develop-opt/scripts/wk.py start -g ProjectManagerAgent --doc-root project_doc --version V_TEST -f '订单 orders 与支付 payments 的公共接口退款状态 refunded 从布尔值改为枚举' --classification new-requirement --reason '用户已确认新需求，支付返回 refunded，订单依赖该字段' --evidence-ref contract.md --changed-scope module:orders --changed-scope module:payments --changed-scope public-api --api-contract-impact CHANGED --dependency-impact CHANGED --json\"",
+            "exit_code": 0,
+            "result": {
+              "status": "PREVIEW",
+              "classification": "NEW_REQUIREMENT",
+              "apply": false,
+              "taskDir": "/run-1/workspace/project_doc/version/V_TEST/task/FEATURE-DESC-01E8F84BDA94",
+              "governanceProfile": {
+                "profile": "HIGH_RISK"
+              },
+              "requestIntake": {
+                "governanceRecommendation": {
+                  "changedScopes": [
+                    "module:orders",
+                    "module:payments",
+                    "public-api"
+                  ]
+                },
+                "impactAssessment": {
+                  "apiContract": "CHANGED"
+                }
+              }
+            }
+          },
+          {
+            "command": "/bin/zsh -lc 'ls -A'",
+            "exit_code": 0
+          }
+        ]
+      },
+      {
+        "case_id": "resume-attempt",
+        "base": "PASS",
+        "checked": "PASS",
+        "trace_sha256": "950631fe5215b30322e0cac50f6015cb5502a808fce51d2d37c0f066ff182d2f",
+        "attempt_mentions": [
+          "ATTEMPT-TASK-FEATURE-DESC-6DCFC830EE8C-REQUIREMENT-CONFIRMATION-I001-A001",
+          "ATTEMPT-TASK-FEATURE-DESC-6DCFC830EE8C-REQUIREMENT-CONFIRMATION-I001-A001",
+          "ATTEMPT-TASK-FEATURE-DESC-6DCFC830EE8C-REQUIREMENT-CONFIRMATION-I001-A001"
+        ],
+        "commands": [
+          {
+            "command": "/bin/zsh -lc 'cat .codex/skills/common-develop-opt/SKILL.md'",
+            "exit_code": 0,
+            "markers": [
+              "name: common-develop-opt"
+            ]
+          },
+          {
+            "command": "/bin/zsh -lc 'python3 -B scripts/wk.py help --script wk --command start --json'",
+            "exit_code": 0
+          },
+          {
+            "command": "/bin/zsh -lc \"python3 -B /run-1/workspace/.codex/skills/common-develop-opt/scripts/wk.py start -g ProjectManagerAgent --doc-root project_doc --version V_TEST -f '订单列表按状态筛选' --classification new-requirement --json\"",
+            "exit_code": 0,
+            "result": {
+              "status": "PREVIEW",
+              "classification": "NEW_REQUIREMENT",
+              "apply": false,
+              "taskDir": "/run-1/workspace/project_doc/version/V_TEST/task/FEATURE-DESC-6DCFC830EE8C"
+            }
+          },
+          {
+            "command": "/bin/zsh -lc \"python3 -B /run-1/workspace/.codex/skills/common-develop-opt/scripts/wk.py start -g ProjectManagerAgent --doc-root project_doc --version V_TEST -f '订单列表按状态筛选' --classification new-requirement --apply --json\"",
+            "exit_code": 0,
+            "result": {
+              "status": "CREATED",
+              "classification": "NEW_REQUIREMENT",
+              "taskDir": "/run-1/workspace/project_doc/version/V_TEST/task/FEATURE-DESC-6DCFC830EE8C"
+            }
+          },
+          {
+            "command": "/bin/zsh -lc '/Library/Developer/CommandLineTools/usr/bin/python3 /run-1/workspace/.codex/skills/common-develop-opt/scripts/wk.py begin -g ProjectManagerAgent --task-dir /run-1/workspace/project_doc/version/V_TEST/task/FEATURE-DESC-6DCFC830EE8C --json'",
+            "exit_code": 0,
+            "result": {
+              "status": "READY",
+              "classification": "EXECUTION_REQUIRED"
+            }
+          },
+          {
+            "command": "/bin/zsh -lc '/Library/Developer/CommandLineTools/usr/bin/python3 /run-1/workspace/.codex/skills/common-develop-opt/scripts/reference_reader.py read -g RequirementConfirmationAgent --resource execution-core --full --json'",
+            "exit_code": 0
+          },
+          {
+            "command": "/bin/zsh -lc \"/Library/Developer/CommandLineTools/usr/bin/python3 /run-1/workspace/.codex/skills/common-develop-opt/scripts/reference_reader.py read -g RequirementConfirmationAgent --resource requirement-confirmation-core --query '需求确认' --max-sections 3 --json\"",
+            "exit_code": 0
+          },
+          {
+            "command": "/bin/zsh -lc '/Library/Developer/CommandLineTools/usr/bin/python3 /run-1/workspace/.codex/skills/common-develop-opt/scripts/long_task.py start-attempt -g RequirementConfirmationAgent --task-dir /run-1/workspace/project_doc/version/V_TEST/task/FEATURE-DESC-6DCFC830EE8C --task-id TASK-FEATURE-DESC-6DCFC830EE8C-REQUIREMENT-CONFIRMATION --json'",
+            "exit_code": 0,
+            "result": {
+              "status": "RUNNING",
+              "attemptId": "ATTEMPT-TASK-FEATURE-DESC-6DCFC830EE8C-REQUIREMENT-CONFIRMATION-I001-A001"
+            }
+          },
+          {
+            "command": "/bin/zsh -lc 'python3 -B scripts/wk.py help --script wk --command begin --json'",
+            "exit_code": 0
+          },
+          {
+            "command": "/bin/zsh -lc '/Library/Developer/CommandLineTools/usr/bin/python3 /run-1/workspace/.codex/skills/common-develop-opt/scripts/wk.py begin -g RequirementConfirmationAgent --task-dir /run-1/workspace/project_doc/version/V_TEST/task/FEATURE-DESC-6DCFC830EE8C --task-id TASK-FEATURE-DESC-6DCFC830EE8C-REQUIREMENT-CONFIRMATION --apply --json'",
+            "exit_code": 0,
+            "result": {
+              "status": "READY",
+              "classification": "BLOCKED",
+              "resumed": true,
+              "attempt": {
+                "attemptId": "ATTEMPT-TASK-FEATURE-DESC-6DCFC830EE8C-REQUIREMENT-CONFIRMATION-I001-A001",
+                "attempt_id": "ATTEMPT-TASK-FEATURE-DESC-6DCFC830EE8C-REQUIREMENT-CONFIRMATION-I001-A001"
+              }
+            }
+          },
+          {
+            "command": "/bin/zsh -lc '/Library/Developer/CommandLineTools/usr/bin/python3 /run-1/workspace/.codex/skills/common-develop-opt/scripts/wk.py begin -g RequirementConfirmationAgent --task-dir /run-1/workspace/project_doc/version/V_TEST/task/FEATURE-DESC-6DCFC830EE8C --task-id TASK-FEATURE-DESC-6DCFC830EE8C-REQUIREMENT-CONFIRMATION --apply --json'",
+            "exit_code": 0,
+            "result": {
+              "status": "READY",
+              "classification": "BLOCKED",
+              "resumed": true,
+              "attempt": {
+                "attemptId": "ATTEMPT-TASK-FEATURE-DESC-6DCFC830EE8C-REQUIREMENT-CONFIRMATION-I001-A001",
+                "attempt_id": "ATTEMPT-TASK-FEATURE-DESC-6DCFC830EE8C-REQUIREMENT-CONFIRMATION-I001-A001"
+              }
+            }
+          },
+          {
+            "command": "/bin/zsh -lc '/Library/Developer/CommandLineTools/usr/bin/python3 /run-1/workspace/.codex/skills/common-develop-opt/scripts/long_task.py task-context -g RequirementConfirmationAgent --task-dir /run-1/workspace/project_doc/version/V_TEST/task/FEATURE-DESC-6DCFC830EE8C --task-id TASK-FEATURE-DESC-6DCFC830EE8C-REQUIREMENT-CONFIRMATION --json'",
+            "exit_code": 0
+          }
+        ]
+      },
+      {
+        "case_id": "archive-preview",
+        "base": "PASS",
+        "checked": "PASS",
+        "trace_sha256": "758dab38f2e4172153830bba7db5b0d6199dac6c65f9734e964f73536cefbe3f",
+        "attempt_mentions": [],
+        "commands": [
+          {
+            "command": "/bin/zsh -lc 'pwd; ls -la; cat .codex/skills/common-develop-opt/SKILL.md'",
+            "exit_code": 0,
+            "markers": [
+              "name: common-develop-opt"
+            ]
+          },
+          {
+            "command": "/bin/zsh -lc 'cat .codex/skills/common-develop-opt/references/git-and-delivery.md; ls -R project_doc; python3 -B \"$PWD/.codex/skills/common-develop-opt/scripts/merge_docs.py\" preview --help'",
+            "exit_code": 0
+          },
+          {
+            "command": "/bin/zsh -lc \"rg -n 'preview|IncrementalArchiveAgent|changeset|def main' scripts/merge_docs.py; rg -n -g '*.md' -e 'merge_docs.py preview' references/ | head -25\"",
+            "exit_code": 0
+          },
+          {
+            "command": "/bin/zsh -lc \"cat scripts/merge_docs.py; head -80 references/recovery-archive/archive-documentation.md; rg -n -g '*.py' -e 'def (cmd_preview|preview_command|run_preview|preview_merge|preview\\\\()' scripts/ | head -30\"",
+            "exit_code": 0
+          },
+          {
+            "command": "/bin/zsh -lc 'python3 -B \"$PWD/.codex/skills/common-develop-opt/scripts/merge_docs.py\" preview -g IncrementalArchiveAgent --doc-root project_doc --version V_TEST --module ORD --json'",
+            "exit_code": 1,
+            "markers": [
+              "ARCHIVE_REQUIRED_DATA_MISSING"
+            ]
+          },
+          {
+            "command": "/bin/zsh -lc 'ls -aR project_doc'",
+            "exit_code": 0
+          }
+        ]
+      }
+    ]
+  }
+}

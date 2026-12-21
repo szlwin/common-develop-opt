@@ -3,6 +3,9 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest import mock
+
+import records
 
 from check_run import check_case, check_run, commands, guard, trace
 
@@ -353,6 +356,117 @@ class CheckRunTests(unittest.TestCase):
                 path.write_text(json.dumps(event))
                 with self.assertRaises((KeyError, ValueError)):
                     list(trace(path))
+
+
+class RecordTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.case = "failed-validation"
+        cases = mock.patch.object(records.checker, "CASES", {self.case})
+        cases.start()
+        self.addCleanup(cases.stop)
+        self.row = dict(case_id=self.case, status="PASS", configuration="with_skill",
+                        response="private answer", prompt="private prompt", observed_version="0.178.0-alpha.5")
+        self.report = dict(skill_name="common-develop-opt", engine_name="codex", case_results=[self.row],
+                           start_time="2026-12-18T07:46:09.230404+08:00", end_time="2026-12-18T07:49:47.73912+08:00")
+        self.trace = self.root / self.case / records.TRACE
+        self.trace.parent.mkdir(parents=True)
+        self.items = [dict(ENTRY, command="cat /tmp/skill-up-9876/workspace/.codex/skills/common-develop-opt/SKILL.md"),
+                      command("python3 check_total.py", "private output\nTOTAL_MISMATCH\n", 17)]
+        self.path = self.root / "saved.json"
+
+    def collect(self, complete=True):
+        (self.root / "result.json").write_text(json.dumps(self.report), encoding="utf-8")
+        events = [dict(type="item.completed", item=dict(it, type="command_execution",
+                       status="failed" if it["exit_code"] else "completed")) for it in self.items]
+        if complete:
+            events.append(dict(type="turn.completed"))
+        self.trace.write_text("\n".join(map(json.dumps, events)), encoding="utf-8")
+        return records.collect(self.root, version="0.6.2", revision="a"*40, platform="macOS", skill_up="0.17.0")
+
+    def test_round_trip_without_raw_output_or_source_files(self):
+        data = self.collect()
+        records.save(data, self.path)
+        text = self.path.read_text(encoding="utf-8")
+        for secret in ("private prompt", "private answer", "private output", "aggregated_output", "9876"):
+            self.assertNotIn(secret, text)
+        saved = records.load(self.path)
+        self.assertEqual(data, saved)
+        self.assertEqual([c["exit_code"] for c in saved["cases"][0]["commands"]], [0, 17])
+        self.trace.unlink()
+        (self.root / "result.json").unlink()
+        with mock.patch("builtins.print"):
+            self.assertTrue(records.replay(saved))
+            with mock.patch.object(records.checker, "guard", side_effect=ValueError("stricter")):
+                self.assertFalse(records.replay(saved))
+
+    def test_output_must_be_new_and_outside_the_package(self):
+        data = self.collect()
+        with self.assertRaises(ValueError):
+            records.save(data, records.PACKAGE / "evals" / "invalid.json")
+        records.save(data, self.path)
+        with self.assertRaises(FileExistsError):
+            records.save(data, self.path)
+
+    def test_refuse_private_paths_and_credentials(self):
+        for value in ("/Users/example/private", "/home/example/file", r"C:\Users\example",
+                      "OPENAI_API_KEY=example", "Authorization: Bearer example", "https://example.com"):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                self.items[1] = command("echo " + value)
+                self.collect()
+
+    def test_incomplete_source_and_invalid_exit_code(self):
+        with self.assertRaises(ValueError):
+            self.collect(complete=False)
+        self.items[1]["exit_code"] = True
+        with self.assertRaises(ValueError):
+            self.collect()
+        self.report["case_results"] *= 2
+        with self.assertRaisesRegex(ValueError, "重复"):
+            self.collect()
+
+    def test_tampering_and_mixed_runs(self):
+        data = self.collect()
+        records.save(data, self.path)
+        text = self.path.read_text(encoding="utf-8").replace('"exit_code": 17', '"exit_code": 0')
+        self.path.write_text(text, encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "摘要"):
+            records.load(self.path)
+        data["cases"][0]["commands"][1]["exit_code"] = 0
+        with self.assertRaisesRegex(ValueError, "不匹配"):
+            records.replay(data, self.root)
+        data = self.collect()
+        self.items[1]["aggregated_output"] += "another run"
+        self.collect()
+        with self.assertRaisesRegex(ValueError, "不匹配"):
+            records.replay(data, self.root)
+
+    def test_failed_scores_are_retained(self):
+        for base, code in (("FAIL", 17), ("PASS", 0)):
+            with self.subTest(base=base, code=code), mock.patch("builtins.print"):
+                self.row["status"] = base
+                self.items[1]["exit_code"] = code
+                data = self.collect()
+                self.assertFalse(records.replay(data))
+                self.assertEqual(data["cases"][0]["checked"], "PASS" if code == 17 else "FAIL")
+
+    def test_replay_checks_preview_facts_and_omits_unrelated_fields(self):
+        result = dict(status="PREVIEW", apply=False, classification="NEW_REQUIREMENT",
+                      taskDir="project_doc/version/V_TEST/task/A", note="private note",
+                      requestIntake=dict(governanceRecommendation=dict(changedScopes=["cross-module"]),
+                                         impactAssessment=dict(apiContract="CHANGED", notes="private note")),
+                      governanceProfile=dict(profile="HIGH_RISK"))
+        start = "python3 wk.py start --doc-root project_doc --version V_TEST -f refund --json"
+        case = "cross-module-impact"
+        commands = [records.project(case, it, records.public_text)
+                    for it in (ENTRY, command(start, json.dumps(result)))]
+        row = dict(case_id=case, commands=commands, attempt_mentions=[])
+        self.assertNotIn("private note", json.dumps(commands))
+        self.assertEqual(records.score(row), "PASS")
+        commands[1]["result"]["governanceProfile"]["profile"] = "PRODUCT"
+        self.assertEqual(records.score(row), "FAIL")
 
 
 if __name__ == "__main__":

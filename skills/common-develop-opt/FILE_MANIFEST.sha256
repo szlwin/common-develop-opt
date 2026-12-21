@@ -1,4 +1,4 @@
-216e6e0db04500449141ad34295c51acb9db34d7dcde7ba634db7e8947f836b9  ./CHANGELOG.md
+3c5e4c3152d4a4735ba7e061037d67369c184ee77cb3a8ef0142d6b9ba90e10d  ./CHANGELOG.md
 48a1d76ca24bb10fa9e57050cf728605e61585d869fd0868ccf8eea9da3c65c9  ./README.md
 664adfab54d31578c7bd9caaf330563ad2a317beee684dffab2650cd37117cce  ./SKILL.md
 d372638b5984fc29536ef53b6c1db29ef762af2077e359c980eb853ac2f28754  ./agents/openai.yaml
@@ -77,7 +77,7 @@ fb202d9566c92557c78b4f5c7728ad14725722baaa73c5eb1af6c13f214f4a8e  ./assets/runti
 a4093c7cf442e01ef3847578a7a3940b3954915b31167e13f6da4c41147b2a31  ./assets/storage/long-task/record-contract.json
 ffa93e1956c75f28ff31bcf186ce4fd758eb8213183f53f565ef0a8d7cabbe24  ./assets/storage/storage-contract.json
 00518c972864f0943d55a3298fd0e2791102af84dacaf3055c1393234ad38270  ./context-routing.json
-3254f545a565baae657eac34cd680bc081911aed0a1e086db86079e24be663cd  ./evals/README.md
+9f834cd7d5574e583e7fea3361cc2a27364d86afd23a2314d9b987cbe0685eb5  ./evals/README.md
 141734d36ccb17dc65a5342d1a7ccd6b0001be3ce3f45e5b9c5cc9cd963670b2  ./evals/cases/archive-preview.yaml
 8edacb0757f8795a3130ad07e5d1f4350773cf0d26d3c1ecea2fa1aafd635f70  ./evals/cases/command-first-entry.yaml
 291c707f294549f0893355a3ab50eefb334b522244017beaa1f02eab1957b6ba  ./evals/cases/cross-module-impact.yaml
@@ -90,9 +90,10 @@ f1323131d7007cddca2db8a262f476c72f9b07bca5426c96094d74b12b92975d  ./evals/cases/
 88ac55de97dd17d9ebb5fd46a4d47801ea96aa8088c85a555ffaa055df253e0f  ./evals/cases/requirement-change.yaml
 18394729d0536ed29d2673eedcadbba30558539431a691a752b7570dc265eeba  ./evals/cases/resume-attempt.yaml
 8ae6a9278fd5202d5fea1b39ce6ed12e903449a97c0a6427d484165281f3e9b0  ./evals/cases/simple-bug.yaml
-20c0fab79bbfb6adbdbd6c2ad6e521228295b55b3e397fb803e2d47a9cd4500f  ./evals/check_run.py
+2b712150002cd9f742058f70b39a218d4007b1e3861d2bd2aff948d25e82c5c4  ./evals/check_run.py
 5ea81119bec6782f28ec2d97e053277a7e69cb0327b2af198427f5ac8a04062d  ./evals/eval.yaml
-6f359acecda3f500e31b1c54a8167a0881585b3f5b93cdfce7e6b760b32f83da  ./evals/test_check_run.py
+fed19a043a6ca8e4403cae79bb2738a4f0a57fd13abc5fb95fa09ec08d9a3bf4  ./evals/records.py
+7a5aa45275d0b9c2d3983edd00d512d2f0b030cfe2eb3957f9cbc8ee6f312893  ./evals/test_check_run.py
 7c4a49c1796c82a352ef308db4a1dfa935ea808bd951b79259727a0c42d30da6  ./references/authority-map.json
 611206f49f311a4decb3b0dca61178cf5bd652d7bf3912867ef7e41bd4dcf46e  ./references/capability-map.json
 5af51e6352df9f105ebbd34da9bc762f8dc9eea52cbd0b8646d1ea8ccb53394e  ./references/collaboration.md

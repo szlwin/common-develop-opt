@@ -439,9 +439,13 @@ def guard(case, args, *, cwd=".", unmatched=None):
 
 
 def trace(path):
+    return trace_events(path.read_bytes())
+
+
+def trace_events(raw):
     done = False
     seen = False
-    for line in path.read_text(encoding="utf-8").splitlines():
+    for line in raw.decode("utf-8").splitlines():
         event = json.loads(line)
         kind = event["type"]
         require(kind not in {"turn.failed", "error"}, "执行记录含错误")
@@ -555,12 +559,17 @@ def check_case(case, items, response):
                 and response.count(attempts[0]) >= 3, "三次尝试编号缺失或不一致")
 
 
-def check_run(root, expected):
-    report = json.loads((root / "result.json").read_text(encoding="utf-8"))
+def report_rows(report, expected):
     require(report["engine_name"] == "codex" and report["skill_name"] == "common-develop-opt",
             "引擎或 Skill 不匹配")
     rows = report["case_results"]
     require(expected and sorted(r["case_id"] for r in rows) == sorted(expected), "用例缺失、重复或多余")
+    return rows
+
+
+def check_run(root, expected):
+    report = json.loads((root / "result.json").read_text(encoding="utf-8"))
+    rows = report_rows(report, expected)
     passed = 0
     for row in rows:
         case = row["case_id"]

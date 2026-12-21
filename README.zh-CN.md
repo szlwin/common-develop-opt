@@ -460,6 +460,8 @@ python3 skills/common-develop-opt/scripts/long_task.py help \
 
 ## 验证和维护
 
+[Codex 评测记录](project_doc/evals/README.md)按版本列出样例命令、退出码和复核差异。可在本地回放，无须调用模型。
+
 [使用评估与改进建议](docs/skill-assessment.zh-CN.md)记录了 Windows 兼容性和归档测试出错的原因。[改进执行计划](docs/skill-execution-plan.zh-CN.md)列出了后续分工和验收步骤。
 
 ```bash

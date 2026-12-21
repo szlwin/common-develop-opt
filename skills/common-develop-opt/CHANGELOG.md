@@ -2,6 +2,8 @@
 
 ## 0.6.3 DEVELOPMENT
 
+- Export a complete iteration to a redacted record outside the package.
+  Replay command checks offline and compare with the original when available.
 - Reject unapproved shell assignments, substitutions, file redirections and
   write options when scoring recorded Codex commands offline.
 - Accept the documented payment module names and cross-module shorthand.
