@@ -1,6 +1,6 @@
 # Package Changes
 
-## 0.6.3 DEVELOPMENT
+## 0.6.3 STABLE
 
 - Document in-memory Python syntax checks and direct archive previews.
   Run each check separately so a later success cannot hide a failure.
