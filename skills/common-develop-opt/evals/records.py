@@ -144,7 +144,8 @@ def extract(root, row):
 
     def clean(text):
         text = WORKSPACE.sub(lambda m: paths.setdefault(m[0], f"/run-{len(paths)+1}/workspace"), text)
-        text = re.sub(r"/(?:Users|home)/[\w.-]+/(?=\.codex/skills/common-develop-opt/)", "/local/", text)
+        text = re.sub(r"/(?:Users|home)/[\w.-]+/(?=\.codex/skills/common-develop-opt(?:/|[\s'\";&|]|$))",
+                      "/local/", text)
         return public_text(text)
 
     commands = [project(case, item, clean) for item in items]

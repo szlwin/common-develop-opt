@@ -451,6 +451,18 @@ class RecordTests(unittest.TestCase):
         with self.assertRaises(FileExistsError):
             records.save(data, self.path)
 
+    def test_installed_directory_without_a_trailing_slash(self):
+        prefix = "/Users/example/.codex/skills/common-develop-opt"
+        for suffix in ("", "/", "/SKILL.md"):
+            self.items.append(command("/bin/zsh -lc 'ls -la " + prefix + suffix + "'"))
+            data = self.collect()
+            recorded = data["cases"][0]["commands"][-1]["command"]
+            self.assertEqual(recorded, self.items.pop()["command"].replace("/Users/example/", "/local/"))
+        for suffix in ("-backup", ".private", "_other"):
+            with self.subTest(suffix=suffix), self.assertRaisesRegex(ValueError, "个人路径"):
+                self.items[1] = command("ls " + prefix + suffix)
+                self.collect()
+
     def test_refuse_private_paths_and_credentials(self):
         for value in ("/Users/example/private", "/home/example/file", r"C:\Users\example",
                       "OPENAI_API_KEY=example", "Authorization: Bearer example", "https://example.com"):
