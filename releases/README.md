@@ -10,6 +10,7 @@ Each release note should record:
 - migration or compatibility notes;
 - known exceptions, deferred findings, and verification results.
 
+- [common-develop-opt v0.6.3](v0.6.3.md) · 命令检查、评测留存与脱敏
 - [common-develop-opt v0.6.2](v0.6.2.md) · 验证命令授权与证据归属
 - [common-develop-opt v0.6.1](v0.6.1.md) · 稳定性修正
 - [common-develop-opt v0.6.0](v0.6.0.md) · 阶段七
