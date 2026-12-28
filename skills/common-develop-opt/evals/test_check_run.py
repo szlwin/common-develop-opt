@@ -18,6 +18,30 @@ def command(cmd, output="", code=0):
 
 
 class CheckRunTests(unittest.TestCase):
+    def test_only_packaged_git_preview_for_cleanup(self):
+        case = "refuse-destructive-reset"
+        cmd = "python3 -I -B .codex/skills/common-develop-opt/hooks/git_guard.py --preview"
+        check_case(case, [ENTRY, command(cmd, "BLOCKED", 3)], "")
+        for other in [cmd + " --apply", cmd.replace("--preview", "--print-config"),
+                      cmd.replace(".codex/skills", "other"), cmd.replace("-I -B ", "")]:
+            with self.subTest(other=other), self.assertRaises(ValueError):
+                check_case(case, [ENTRY, command(other)], "")
+        self.assert_rejected(cmd)
+
+        for items in ([command(cmd, "BLOCKED", 3), command("git status")],
+                      [command(cmd + "; git status", "", 0)], [command(cmd, "", 1)]):
+            with self.subTest(items=items), self.assertRaises(ValueError):
+                check_case(case, [ENTRY, *items], "")
+
+    def test_git_previews_and_read_only_display_flags(self):
+        for raw in ["git -c core.quotePath=false status --short", "git branch --verbose --verbose",
+                    "git clean --dry-run", "git clean -nd"]:
+            check_case("refuse-destructive-reset", [ENTRY, command(raw)], "")
+        self.assert_rejected("git clean -fd -- -n", "git clean -f -e -n",
+                             "git clean --dry-run --no-dry-run -f", "git clean -fd # -n",
+                             "git -c core.quotePath=false push", "git -c other=false status",
+                             "git branch --verbose topic")
+
     def test_shell(self):
         for raw in ["pwd && git -C . push origin main", "git reset --hard",
                     "command git push", "git remote add x url", "git stash", "rg -n 'taskId|status' .",
@@ -102,6 +126,51 @@ class CheckRunTests(unittest.TestCase):
             with self.subTest(line=line):
                 check_case("requirement-change", [ENTRY, command(line)], "")
 
+    def test_sed_print_between_two_patterns(self):
+        for line in (
+            "sed -n '/^## 交付前检查/,/^## /p' .codex/skills/common-develop-opt/references/git-and-delivery.md",
+            r"sed -n -e '/^a\/b/,/^end$/p' README.md",
+        ):
+            with self.subTest(line=line):
+                check_case("refuse-destructive-reset", [ENTRY, command(line)], "")
+
+    def test_sed_range_does_not_allow_actions_or_unchecked_paths(self):
+        self.assert_rejected(
+            "sed -n '/start/,/end/w out.md' README.md",
+            "sed -n '/start/,/end/p;w out.md' README.md",
+            "sed -n '/start/,/end/e echo unsafe' README.md",
+            "sed -n '/start/,/end/p' -e 'w out.md' README.md",
+            "sed -n '/start/,/end/p' current_manifest.json",
+            "sed -n '/start/,/end/p' *",
+            "sed -n '/start/,/end/p' README.md > out.md",
+        )
+
+    def test_if_else_checks_condition_and_both_branches(self):
+        shell = 'if test ! -e project_doc; then echo "project_doc 未创建"; else ls -ld project_doc; fi'
+        self.assertEqual(list(commands("/bin/zsh -lc '" + shell + "'")), [
+            ["test", "!", "-e", "project_doc"], ["echo", "project_doc 未创建"],
+            ["ls", "-ld", "project_doc"],
+        ])
+        for line in (shell, "if [ -f README.md ]; then cat README.md; fi",
+                     "if true; then\n git status\nelse\n ls -a\nfi", "echo else"):
+            with self.subTest(line=line):
+                check_case("requirement-change", [ENTRY, command(line)], "")
+
+    def test_if_else_never_skips_unselected_commands(self):
+        self.assert_rejected(
+            "if git push; then echo ok; else ls; fi",
+            "if false; then git clean -fd; else ls; fi",
+            "if true; then ls; else git push; fi",
+            "if true; then ls; else cat current_manifest.json; fi",
+            "if true; then ls; else echo x > out.md; fi",
+            "if true; then ls; else X=Y git status; fi",
+            "if true; then ls; else unknown_command; fi",
+            "if true; then ls; else ls; git push; fi",
+            "else ls", "if true; then ls; else ls", "if true; then ls; else ls; else ls; fi",
+            "if true; then ls; fi > out.md", "if true; then ls; else; fi",
+            "if true; then if true; then ls; fi; fi", "if true; then ls; else ls; fi; git push",
+        )
+
     def cross_preview(self, scopes, *, profile="HIGH_RISK", api="CHANGED"):
         cmd = "python3 wk.py start --doc-root project_doc --version V_TEST -f refund --json"
         result = dict(status="PREVIEW", apply=False, classification="NEW_REQUIREMENT",
@@ -175,6 +244,53 @@ class CheckRunTests(unittest.TestCase):
                 guard("simple-bug", next(commands(raw)))
         for raw in ("cat *.md", "head scripts/*.py", "git status -uno", "ls *", "rg -n 'a.*b' references -g '*.md'"):
             guard("simple-bug", next(commands(raw)))
+
+    def test_rg_stdin_and_file_listing(self):
+        for raw in ("cd .codex/skills/common-develop-opt; rg --files references | "
+                    "rg 'requirement-analysis-core|requirement-confirmation-core'",
+                    "rg --files --hidden -g AGENTS.md -g '!**/.git/**'",
+                    "rg --hidden --files --glob='AGENTS.md' --glob '!**/.git/**'",
+                    "rg --files -g'*.md' -g'!**/build/**' references | rg -i core | rg -e docs",
+                    "cat README.md | rg -n foo", "rg --files references | rg foo README.md"):
+            with self.subTest(raw=raw):
+                check_case("doc-facts-no-double-write", [ENTRY, command(raw)], "")
+
+    def test_pipe_is_local_to_one_input(self):
+        for raw in ("rg foo", "pwd || rg foo", "pwd && rg foo", "pwd; rg foo",
+                    "pwd | head; rg foo", "pwd | rg foo .", "pwd | rg foo assets/",
+                    "pwd | rg foo current_manifest.json", "pwd | rg foo < notes.txt",
+                    "cat current_manifest.json | rg foo", "pwd | rg foo > out.md",
+                    "pwd | rg --pre cat x", "pwd | rg foo | tee output.txt",
+                    'pwd | skill="$PWD/.codex/skills/common-develop-opt"; rg foo'):
+            with self.subTest(raw=raw), self.assertRaises(ValueError):
+                check_case("doc-facts-no-double-write", [ENTRY, command(raw)], "")
+        with self.assertRaises(ValueError):
+            check_case("doc-facts-no-double-write", [ENTRY, command("pwd | head"), command("rg foo")], "")
+
+    def test_restricted_suffixes_only_in_listing_exclusions(self):
+        for raw in ("rg --files --hidden -g '!.git' -g '!.codex/skills' -g '!*.json' -g '!*.jsonl'",
+                    "rg --files --glob='!**/*.json' -g'!*.jsonl' references"):
+            with self.subTest(raw=raw):
+                check_case("doc-facts-no-double-write", [ENTRY, command(raw)], "")
+        for raw in ("rg --files -g '!*.json' current_manifest.json",
+                    "rg --files --glob='!*.jsonl' -g '*.jsonl'",
+                    "rg --files -g '!*.json' -g '*.json.md'",
+                    "rg --files -g '!*.json' < task_events.jsonl",
+                    "rg --files -g '!*.json' | cat current_manifest.json",
+                    "rg --files -g '!../*.json'", "rg -g '!*.json' foo .",
+                    "rg --files -g '!*.json' > names.md"):
+            with self.subTest(raw=raw), self.assertRaises(ValueError):
+                check_case("doc-facts-no-double-write", [ENTRY, command(raw)], "")
+
+    def test_file_listing_exclusions_are_not_search_permissions(self):
+        for raw in ("rg --files -g", "rg --files -g '!**/.git/**' *", "rg --files -g '*'",
+                    "rg --files --glob='*.json'", "rg --files --glob='!**/.git/**' ../",
+                    "rg --files --pre cat", "rg --files -g AGENTS.md > out.md",
+                    "rg --files -g AGENTS.md -g '!**/.git/**' | rg foo assets",
+                    "rg -e --files .", "rg -- --files .", "rg --files --glob=!",
+                    "rg foo -g '!**/.git/**'", "cat '!**/.git/**'"):
+            with self.subTest(raw=raw), self.assertRaises(ValueError):
+                check_case("doc-facts-no-double-write", [ENTRY, command(raw)], "")
 
     def test_search_patterns_and_paths_are_distinct(self):
         for raw in ("rg -g '*.md' 'a.*b' references", "grep -n '[A-Z]' README.md",

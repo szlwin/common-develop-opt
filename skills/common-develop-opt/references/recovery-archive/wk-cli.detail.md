@@ -10,14 +10,21 @@
 
 ## 命令发现
 
+已知参数时直接执行。缺少参数名时，按当前动作选一条文本帮助。预览或证据要求 JSON 时，只给相应任务命令加 `--json`。
+
 ```bash
-python3 scripts/wk.py help -g ProjectManagerAgent
-python3 scripts/wk.py help -g ProjectManagerAgent --json
-python3 scripts/wk.py help -g ProjectManagerAgent --category mode
+python3 scripts/wk.py help --script wk --command start
+python3 scripts/wk.py help --script wk --command begin
+python3 scripts/wk.py help -g ProjectManagerAgent --script long_task --command advance-phase
+```
+
+不清楚命令名时，用 `python3 scripts/wk.py help -g ProjectManagerAgent` 查目录，可加 `--category mode` 缩小范围。
+
+需要核对默认值、权限或解析结构化字段时，直接查 JSON，无需先查文本。
+
+```bash
 python3 scripts/wk.py help -g ProjectManagerAgent --flag=-ar --json
 python3 scripts/wk.py help -g ProjectManagerAgent --flag=-gp --json
-python3 scripts/wk.py help --script wk --command start
-python3 scripts/wk.py help -g ProjectManagerAgent --script long_task --json
 python3 scripts/wk.py help -g ProjectManagerAgent --script long_task --command advance-phase --json
 ```
 
@@ -112,7 +119,10 @@ Review/Revalidation 动作固定返回 `executionContext=ISOLATED_REVIEW_SESSION
 和 override 标志，便于跨会话回查而不复制整份建议。可通过 `--changed-scope`、
 `--graph/--changed-ref`、`--constraints`、`--current-profile`、`--exploration` 和
 `--override-reason` 提供完整推荐输入。
-它们根据 Request Intake、影响面和项目声明能力给出 `SMALL`、`PRODUCT` 或
+
+`--constraints` 只接受已有的治理约束文件路径，文件内容须为 JSON 对象。没有约束文件时省略该参数。
+
+系统根据 Request Intake、影响面和项目声明能力给出 `SMALL`、`PRODUCT` 或
 `HIGH_RISK` 建议，以及推荐的 workflow、工作模式和风险理由。该建议始终是
 **advisory**，并带有 `overrideAllowed: true`；用户显式提供的工作模式优先，
 推荐结果不会静默覆盖模式，也不会跳过生命周期门禁。
@@ -250,7 +260,7 @@ CLI 覆盖这个内部身份。`long_task.finalize-phase`、`long_task.advance-p
 
 上下文缓存位于 `cache/context/{revision}/{profile}.json`，profile 包含 Agent 身份以隔离权限上下文。仅缓存 Contract 查询、Routing、允许命令、稳定 ID 索引和 revision 摘要。命中时直接复用这些计算；Gate、Evidence、Review 和 Acceptance 结论仍读取当前事实。无 revision 时禁用缓存；只读预览不会创建缓存，写入发生在 apply 路径。revision、work.md、Contract 及其依赖、Routing、任务计划、Traceability、Intake 或事件账本变化都会失效，因此 reopen/amend 也会失效。
 
-AI 默认使用 JSON；面向用户仅输出简短自然语言。阻断包含 `reasonCode/message/repairPlan/requiresUserDecision/nextReviewer`，已有领域错误保留兼容 `error` 对象。仅明确的范围变更、不可逆取舍、风险接受或其他必要决策需要询问用户；一般命令失败、重试和只读诊断不隐含确认。
+AI 处理任务结果默认使用 JSON，查参数名用文本简表。面向用户仅输出简短自然语言。阻断包含 `reasonCode/message/repairPlan/requiresUserDecision/nextReviewer`，已有领域错误保留兼容 `error` 对象。仅明确的范围变更、不可逆取舍、风险接受或其他必要决策需要询问用户；一般命令失败、重试和只读诊断不隐含确认。
 
 ## 按需修订与恢复诊断
 

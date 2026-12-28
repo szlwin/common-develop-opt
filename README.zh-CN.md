@@ -248,7 +248,7 @@ python3 skills/common-develop-opt/scripts/long_task.py init -g ProjectManagerAge
 
 AI 可以用 `wk begin` 一次取得状态、最小上下文和动作计划，使用 `begin --apply` 启动或恢复当前 Owner 的任务。执行后的 Evidence、attempt、Assertion 和 Manifest 更新可合并为 `wk record-result`；`progress --apply` 直接消费当前返回的 `planDigest`，每次只执行一个现有原子动作。`wk finish --apply` 执行声明的验证并汇总完成条件，返回 DONE、PARTIAL 或 BLOCKED。
 
-`progress` 只由 ProjectManagerAgent 调用，与底层 `step` 权限一致。生成的动作、推进及修复命令绑定当前安装包绝对路径，可从项目目录执行。这些入口保留 revision 和独立 Review 门禁。默认向用户显示自然语言摘要，AI 使用 `--json`；详细协议和参数含义见 [wk CLI 参考](skills/common-develop-opt/references/recovery-archive/wk-cli.md)，实际参数以 CLI help 为准。
+`progress` 只由 ProjectManagerAgent 调用，与底层 `step` 权限一致。生成的动作、推进及修复命令绑定当前安装包绝对路径，可从项目目录执行。这些入口保留 revision 和独立 Review 门禁。向用户显示自然语言摘要。AI 处理任务结果用 `--json`，只查参数名用文本帮助。详细协议和参数含义见 [wk CLI 参考](skills/common-develop-opt/references/recovery-archive/wk-cli.md)，实际参数以 CLI help 为准。
 
 从 0.6.2 开发版开始，验证命令必须与当前任务计划逐字一致。先用 `wk begin` 核对负责人和尝试编号，再用 `wk finish` 预览执行目录。没有模块声明时使用项目根目录。多个模块共用同一命令时，用 `--cwd` 选择项目环境中已声明的模块。旧结果仍可查询，归属不明时请重新执行验证。
 
@@ -309,6 +309,30 @@ Runtime Contract 统一定义阶段、权限、命令、副作用和模式组合
 ### 自动验证和 Git checkpoint
 
 自动 Evidence 只能执行当前任务精确声明的 `validation_commands`；命令默认有有限 timeout，超时不会形成成功结论。Git checkpoint 默认只做本地提交，只有显式启用 `-gp` 且满足 checkpoint 条件时才允许推送。
+
+### 保护未提交的代码和草稿
+
+**仅安装 Skill 不能阻止模型删除文件。** 在可写沙箱的强制清理实测中，模型收到阻断结果后仍继续执行，删除了模拟草稿。请勿在有未保存工作的可写会话里测试这类请求。
+
+只需查看哪些内容会丢失时，在目标项目直接运行只读预检，无需启动模型或配置钩子。
+
+```bash
+python3 -I -B "$HOME/.codex/skills/common-develop-opt/hooks/git_guard.py" --preview
+```
+
+退出码 3 表示发现改动或草稿，1 表示检查失败，0 表示 Git 未报告改动。预检不会创建备份，也不会保护后续命令。
+
+**要在命令启动前拦截危险操作，需单独启用 Codex 钩子。** 先确认安装的版本包含 [git_guard.py](skills/common-develop-opt/hooks/git_guard.py)。以下命令以全局安装为例，只打印本机配置。
+
+```bash
+python3 -I -B "$HOME/.codex/skills/common-develop-opt/hooks/git_guard.py" --print-config
+```
+
+1. 把输出中 `hooks.PreToolUse` 的数组项追加到受信任项目的 `.codex/hooks.json`。文件不存在时可保存完整输出。保留其他配置，不提交带个人绝对路径的文件。Windows 示例见[安装说明](INSTALL.md#optional-git-protection-in-local-codex)。
+2. 重开 Codex CLI，用 `/hooks` 检查来源、解释器和脚本路径，审阅脚本后信任该项。升级后重新核对。需要撤销时只禁用或移除这一项，再重开 Codex。
+3. 启用后，项目内匹配的 Shell 调用都会受检查，即使没有点名 Skill。可以查看状态、执行 `git clean -nd` 预演。钩子还会拦截常用的 stash 写操作、反向补丁和部分向外移动文件的命令，包括某些正常操作。切换分支请用 `git switch`，因为 `git checkout <名称>` 也可能覆盖同名文件。
+
+钩子只检查命令文本，无法覆盖任意脚本、动态拼接、其他文件工具或外部终端。未加载、报错或超时时也可能失去保护。请保留沙箱和备份，详见 [Codex 钩子文档](https://learn.chatgpt.com/docs/hooks)和[四种仓库状态的实测](project_doc/evals/t27/README.md)。
 
 ## 标准流程
 
@@ -428,12 +452,18 @@ python3 skills/common-develop-opt/scripts/wk.py status \
 
 ### 参数查询
 
-不要根据记忆猜测参数：
+缺少参数名时，直接查对应命令的简表。即使任务预览要求 JSON，查参数也用文本。
 
 ```bash
-python3 skills/common-develop-opt/scripts/wk.py help -g ProjectManagerAgent --json
+python3 skills/common-develop-opt/scripts/wk.py help --script wk --command start
+python3 skills/common-develop-opt/scripts/wk.py help --script wk --command begin
 python3 skills/common-develop-opt/scripts/wk.py help \
-  -g ProjectManagerAgent --script long_task --command validate --json
+  -g ProjectManagerAgent --script long_task --command validate
+```
+
+需要默认值、权限或结构化字段时，在帮助命令后加 `--json`。
+
+```bash
 python3 skills/common-develop-opt/scripts/long_task.py help \
   -g ProjectManagerAgent --command finish-attempt --json
 ```

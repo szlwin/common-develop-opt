@@ -63,6 +63,47 @@ the account could not create a symbolic link. For complete coverage, rerun
 the suite in an environment that permits symlinks, such as a Windows machine
 with Developer Mode enabled. Normal Skill use does not require this permission.
 
+## Optional Git protection in local Codex
+
+For inspection only, run the following command from the project directory.
+It reports tracked changes and untracked files. Exit 3 means local work was
+found, 1 means inspection failed, and 0 means Git reported no changes.
+It does not back up files or prevent subsequent writes.
+
+```bash
+python3 -I -B "$HOME/.codex/skills/common-develop-opt/hooks/git_guard.py" --preview
+```
+
+Installing the Skill alone does not register a hook. Check that your installed
+version includes [git_guard.py](skills/common-develop-opt/hooks/git_guard.py).
+Print the local configuration for a global install with one of these commands.
+For a project install, substitute the path to your trusted copy.
+
+```bash
+python3 -I -B "$HOME/.codex/skills/common-develop-opt/hooks/git_guard.py" --print-config
+```
+
+```powershell
+& $Python -I -B "$Skill\hooks\git_guard.py" --print-config
+```
+
+1. Append the generated entry to the `hooks.PreToolUse` array in the trusted
+   project's `.codex/hooks.json`. If the file does not exist, save the whole
+   output. Preserve existing hooks and keep machine-specific paths out of Git.
+2. Restart Codex CLI and open `/hooks`. Check the source, interpreter and
+   script before trusting the entry. Review it again after updates. To undo
+   the change, disable or remove just this entry and restart Codex.
+3. This affects all matching shell calls in that project, even outside this
+   Skill. Status checks and `git clean -nd` previews still work. Use
+   `git switch` to change branches because `git checkout <name>` can also
+   overwrite a tracked file. Some stash operations, reverse patches and moves
+   to absolute or parent paths are also denied, including legitimate ones.
+
+Keep sandboxing and backups in place. The hook checks command text and can
+miss dynamic commands, scripts, other file tools and external terminals.
+A skipped, failed or timed-out hook may leave commands unprotected.
+See [Codex hooks](https://learn.chatgpt.com/docs/hooks) for trust and scope.
+
 ## Check setup from a project directory
 
 Use the same interpreter that will run the task. You can run this before

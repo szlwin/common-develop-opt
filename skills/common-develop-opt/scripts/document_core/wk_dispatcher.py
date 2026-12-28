@@ -60,7 +60,10 @@ def build_parser(
     start = sub.add_parser("start"); _agent(start); start.add_argument("--doc-root", required=True); start.add_argument("--version", required=True); _intake(start)
     for flag in ("changed-scope", "changed-ref"):
         start.add_argument(f"--{flag}", action="append", default=[])
-    for flag in ("graph", "constraints", "current-profile", "override-reason"):
+    start.add_argument("--graph", default="")
+    start.add_argument("--constraints", default="", metavar="JSON_FILE",
+                       help="治理约束文件路径，内容应为 JSON 对象。没有文件时省略。")
+    for flag in ("current-profile", "override-reason"):
         start.add_argument(f"--{flag}", default="")
     for positive, negative, dest in (("-mc", "--no-mc", "model_code"), ("-v", "--no-v", "page_design"), ("-min", "--no-min", "minimal"), ("-auto", "--no-auto", "auto"), ("-ar", "--no-ar", "architecture_review"), ("-gc", "--no-gc", "git_checkpoint"), ("-gp", "--no-gp", "git_push"), ("-review-only", "--no-review-only", "review_only")):
         group = start.add_mutually_exclusive_group()

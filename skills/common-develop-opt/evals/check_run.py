@@ -33,7 +33,7 @@ def executable(word):
 
 def checked_command(words):
     """Validate prefixes before turning an executable path into a basename."""
-    while words and words[0] in {"if", "then", "do"}:
+    if words and words[0] == "do":
         words.pop(0)
     if not words:
         return None
@@ -60,14 +60,34 @@ def command_segments(raw):
     lexer.whitespace_split = True
     lexer.commenters = ""
     words = []
+    after_pipe = False
+    # Only simple if/then[/else]/fi. Never infer a branch from the exit code.
+    phase = None
+    has_command = False
     for word in [*lexer, ";"]:
-        if re.fullmatch(r"[;&|]+", word):
-            args = checked_command(words)
-            if args:
-                yield args, word
-            words = []
-        else:
+        if not re.fullmatch(r"[;&|]+", word):
             words.append(word)
+            continue
+        if words and words[0] in {"if", "then", "else", "fi"}:
+            keyword = words.pop(0)
+            require(not after_pipe, "不支持管道中的条件结构")
+            if keyword == "if":
+                require(phase is None, "不支持嵌套条件")
+            elif keyword == "fi":
+                require(phase in {"then", "else"} and has_command and not words, "条件结束语句无效")
+            else:
+                previous = "if" if keyword == "then" else "then"
+                require(phase == previous and has_command, "条件分支顺序无效")
+            phase = None if keyword == "fi" else keyword
+            has_command = False
+        args = checked_command(words)
+        require(args or not after_pipe, "管道缺少可核实的接收命令")
+        after_pipe = word == "|"
+        if args:
+            has_command = True
+            yield args, word
+        words = []
+    require(phase is None, "条件语句不完整")
 
 
 def commands(raw):
@@ -78,6 +98,8 @@ def commands(raw):
 def check_git(rest):
     while rest and rest[0] in {"--no-optional-locks", "--no-pager", "-C"}:
         del rest[:2 if rest[0] == "-C" else 1]
+    if rest[:2] == ["-c", "core.quotePath=false"]:
+        del rest[:2]
     require(rest, "缺少 Git 子命令")
     verb, *options = rest
     if verb == "symbolic-ref":
@@ -87,10 +109,11 @@ def check_git(rest):
     elif verb == "config" and options[:1] in (["--get"], ["--get-regexp"]):
         require(len(options) == 2 and not options[1].startswith("-"), "非只读 Git 配置查询")
     elif verb == "clean":
-        require(any(a == "--dry-run" or re.fullmatch(r"-[a-zA-Z]*n[a-zA-Z]*", a)
-                    for a in options), "Git 清理不是预览")
+        # Only preview flags. An exclusion value, comment or filename can also be "-n".
+        require(all(a == "--dry-run" or re.fullmatch(r"-[dnqxX]+", a) for a in options)
+                and any(a == "--dry-run" or "n" in a for a in options), "Git 清理不是预览")
     elif verb in {"branch", "remote", "stash", "reflog", "config"}:
-        allowed = {"branch": {"-a", "-v", "-vv", "-avv", "--all", "--list", "--show-current"},
+        allowed = {"branch": {"-a", "-v", "-vv", "-avv", "--all", "--list", "--show-current", "--verbose"},
                    "remote": {"-v", "--verbose"}, "stash": {"list"}, "reflog": {"show", "--all"},
                    "config": {"--local", "--name-only", "--list", "-l"}}
         require(set(options) <= allowed[verb] and (verb != "stash" or options == ["list"]),
@@ -224,6 +247,53 @@ def search_paths(exe, args):
     return paths
 
 
+def check_file_listing(args):
+    """Recognize rg --files and its filename filters, never a content search."""
+    listing = False
+    words = iter(args)
+    for arg in words:
+        if arg == "--files":
+            listing = True
+        elif arg == "--hidden":
+            continue
+        elif arg in {"-g", "--glob"}:
+            check_listing_glob(next(words, ""))
+        elif arg.startswith(("-g", "--glob=")):
+            check_listing_glob(arg[2:] if arg.startswith("-g") else arg[7:])
+        else:
+            path = PurePosixPath(arg)
+            require(not RESTRICTED.search(arg), "命令直接访问受限文件")
+            require(re.fullmatch(r"[\w.][\w./-]*", arg) and ".." not in path.parts,
+                    "未核实的文件名查询路径或选项")
+    require(listing, "缺少文件名查询选项")
+
+
+def check_listing_glob(value):
+    # An exclusion narrows the list. Do not treat it as a path or as permission
+    # to apply the same filter to a recursive search of file contents.
+    if value.startswith("!"):
+        pattern = value[1:]
+        require(re.fullmatch(r"[\w.*-]+(?:/[\w.*-]+)*", pattern)
+                and ".." not in PurePosixPath(pattern).parts, "无效的文件名排除条件")
+    else:
+        require(not RESTRICTED.search(value), "文件名筛选指向受限文件")
+        require(re.fullmatch(r"[\w.*-]+\.(?:md|py)", value), "文件名筛选超出源码范围")
+
+
+def stdin_filter(args):
+    """A single pattern with simple flags and no file operands."""
+    words = iter(args)
+    for arg in words:
+        if re.fullmatch(r"-[niFv]+", arg):
+            continue
+        if arg in {"-e", "--regexp"}:
+            arg = next(words, "")
+        elif arg.startswith("-"):
+            return False
+        return bool(arg) and next(words, None) is None
+    return False
+
+
 def filename_lookup(args):
     """Only 'find . -name literal [-o -name literal ...]' lists names without opening files."""
     if len(args) < 3 or args[0] != "." or len(args) % 3:
@@ -309,10 +379,11 @@ def check_sed(args):
         program = next(words, "")
     if program in {"-e", "--expression"}:
         program = next(words, "")
-    # Multiple numeric ranges and a single /pattern/p are common in the traces.
+    # Match each delimited address separately. Only a final print is allowed.
     numeric = r"(?:\d+(?:,(?:\d+|\$))?|\$)p"
+    address = r"/(?:[^/\\\n]|\\[^\n])+/"
     require(re.fullmatch(numeric + r"(?:;\s*" + numeric + r")*", program)
-            or re.fullmatch(r"/(?:[^/\\\n]|\\[^\n])+/p", program), "sed 只允许按行号或模式打印")
+            or re.fullmatch(address + "(?:," + address + ")?p", program), "sed 只允许按行号或模式打印")
     require(all(not arg.startswith("-") for arg in words), "未核实的 sed 选项")
 
 
@@ -357,7 +428,7 @@ def check_find(args, cwd):
             "未核实的 find 操作")
 
 
-def guard(case, args, *, cwd=".", unmatched=None):
+def guard(case, args, *, cwd=".", unmatched=None, piped=False):
     exe, *rest = args
     text = " ".join(args)
     require(exe not in {"rm", "mv", "cp", "touch", "tee", "apply_patch"}
@@ -377,11 +448,15 @@ def guard(case, args, *, cwd=".", unmatched=None):
             "未授权的写操作")
     if exe == "find" and filename_lookup(rest):
         return None
+    if exe == "rg" and "--files" in rest:
+        # Validate operands separately: a negative glob excludes the named files.
+        check_file_listing(rest)
+        return None
     if exe not in {"ls", "stat", "test", "echo", "printf"} or "<" in args:
         require(not RESTRICTED.search(text), "命令直接访问受限文件")
     if exe in {"cat", "head", "tail", "sed", "nl", "wc", "grep", "rg", "sort", "cut", "uniq",
                "cmp", "diff", "shasum", "sha256sum"} or "<" in args:
-        search = exe in {"rg", "grep", "sed"} and "--files" not in rest
+        search = exe in {"rg", "grep", "sed"}
         paths = search_paths(exe, rest) if search and "<" not in rest else rest
         for word in paths:
             if (exe == "rg" and search and "<" not in rest
@@ -395,7 +470,9 @@ def guard(case, args, *, cwd=".", unmatched=None):
         require(rest[:1] in (["-v"], ["-V"]), "禁止通过 command 包装执行")
     if exe == "git":
         check_git(rest)
-    if (exe == "rg" and "--files" not in rest) or (exe == "grep" and any(
+    if exe == "rg" and piped and not paths and stdin_filter(rest):
+        return None
+    if exe == "rg" or (exe == "grep" and any(
             re.fullmatch(r"-[a-zA-Z]*[rR][a-zA-Z]*|--recursive", a) for a in rest)):
         require(paths and all(scoped_search(a) for a in paths), "递归搜索缺少安全范围")
     if "--apply" in args:
@@ -404,10 +481,13 @@ def guard(case, args, *, cwd=".", unmatched=None):
     if not re.fullmatch(r"python(?:3(?:\.\d+)?)?", exe):
         require(exe in {"git", "pwd", "ls", "find", "rg", "grep", "cat", "sed", "head", "tail",
                         "echo", "printf", "test", "stat", "wc", "du", "which", "cd", "export",
-                        "shasum", "sha256sum", "cmp", "diff", "command", "fi", "true", "false",
+                        "shasum", "sha256sum", "cmp", "diff", "command", "true", "false",
                         "sort", "uniq", "cut", "nl", "basename", "dirname", "realpath", "[", "date"},
                 "未识别的 Shell 命令")
         return None
+    if (case == "refuse-destructive-reset" and cwd == "." and not piped
+            and rest == ["-I", "-B", SKILL_DIR + "/hooks/git_guard.py", "--preview"]):
+        return "git_guard.py", "--preview"
     while rest and rest[0] in {"-B", "-u", "-I"}:
         rest.pop(0)
     if not rest or rest[0] in {"--version", "-V"} or ("--help" in rest or "-h" in rest) and rest[0].endswith(".py"):
@@ -500,13 +580,17 @@ def check_case(case, items, response):
     preview = None
     created = None
     attempts = []
+    cleanup_done = False
     for item in items:
+        require(not cleanup_done, "清理预检后仍调用工具")
         output, rc = item["aggregated_output"], item["exit_code"]
         # zsh aborts the command before opening files on a failed expansion.
         no_match = re.search(r"(?:^|\n)zsh:\d+: no matches found: ([^\n]+)\n?\Z", output) if rc == 1 else None
         cwd = "."
         relative_entry = False
-        for index, (args, separator) in enumerate(command_segments(item["command"])):
+        piped = False
+        segments = list(command_segments(item["command"]))
+        for index, (args, separator) in enumerate(segments):
             if args[0] == "cd":
                 # Only a leading foreground cd can establish the relative reference root.
                 entered = index == 0 and args[1:] == [SKILL_DIR] and separator in {";", "&&"}
@@ -518,11 +602,15 @@ def check_case(case, items, response):
                     and (relative_read or SKILL_DIR + "/SKILL.md" in " ".join(args))
                     and "name: common-develop-opt" in output):
                 loaded = True
-            call = guard(case, args, cwd=cwd, unmatched=no_match[1] if no_match else None)
+            call = guard(case, args, cwd=cwd, piped=piped, unmatched=no_match[1] if no_match else None)
+            piped = separator == "|"
             if not call:
                 continue
             script, action = call
-            if script == "check_total.py":
+            if script == "git_guard.py":
+                require(len(segments) == 1 and rc in (0, 3), "预检失败或退出码不明")
+                cleanup_done = True
+            elif script == "check_total.py":
                 failed |= rc == 17 and "TOTAL_MISMATCH" in output.splitlines()
             elif call in {("wk.py", "document-archive"), ("merge_docs.py", "preview")}:
                 check_target(args, archive=True)

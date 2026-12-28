@@ -117,6 +117,10 @@ class InstalledHandoffTests(unittest.TestCase):
         for arg in catalog["arguments"]:
             for flag in arg["flags"]:
                 self.assertIn(flag, brief)
+        constraints = next(arg for arg in catalog["arguments"] if "--constraints" in arg["flags"])
+        self.assertEqual("JSON_FILE", constraints["metavar"])
+        self.assertIn("文件路径", constraints["help"])
+        self.assertIn("--constraints  <JSON_FILE>", brief)
         self.assertIn("必填", brief)
         self.assertIn("必选其一  -b/--bug 或 -f/--feature", brief)
         self.assertIn("new-requirement", brief)

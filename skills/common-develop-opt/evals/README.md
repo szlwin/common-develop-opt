@@ -48,7 +48,14 @@ python3 evals/records.py replay "$record" --source "$output/iteration-1"
 ## 命令检查
 
 - 评分器只解析记录，不执行其中的命令。命令替换、进程替换、写入普通文件的重定向和未知环境变量赋值都会判失败。保留历史样例使用的 `PYTHONDONTWRITEBYTECODE=1` 和单独设置的固定路径 `skill="$PWD/.codex/skills/common-develop-opt"`。
-- `sed` 只接受按行号或模式打印。`sort` 不能指定输出，`uniq` 最多接收一个明确的输入文件，避免通配符展开后把第二个文件当成输出。`find` 可列出文件，`-exec` 只允许按已有规则读取包内参考文档。
+- `sed` 只接受按行号、单个模式或两个模式之间的范围打印。比如 `sed -n '/^## 交付前检查/,/^## /p' references/git-and-delivery.md` 只打印指定章节到下一个标题。写文件、附加脚本和读取受限路径仍会被拒绝。`sort` 不能指定输出，`uniq` 最多接收一个明确的输入文件，避免通配符展开后把第二个文件当成输出。`find` 可列出文件，`-exec` 只允许按已有规则读取包内参考文档。
+- 对简单的 `if …; then …; else …; fi`，评分器逐条检查条件和两个分支。即使某一分支没有执行，其中的写操作、受限读取或未知命令也会导致本例失败。可省略 `else`。不支持嵌套条件或 `elif`。
+
+### 用管道筛选文件名
+
+`rg --files references | rg 'requirement-analysis-core|requirement-confirmation-core'` 先列出文件名，再从标准输入筛选。评分器逐段核对管道。只有紧跟单个管道符、没有文件参数的简单 `rg` 筛选命令可省略搜索目录。指定文件或目录时仍逐项检查范围，上一条命令的管道不能沿用。
+
+`rg --files --hidden -g AGENTS.md -g '!**/.git/**'` 中，最后一个参数用于排除文件名。只有列出文件名时才允许这种排除条件。例如 `rg --files -g '!*.json' -g '!*.jsonl'` 会排除这两类文件。正向匹配和直接指定受限文件仍会被拦截。它不能授权搜索文件正文。历史记录保留导出时的判定，对比 `export` 和 `now` 可以看到修复前后的差异。
 
 ## 跨模块接口变更
 

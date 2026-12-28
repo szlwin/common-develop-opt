@@ -1,5 +1,27 @@
 # Package Changes
 
+## 0.6.4 DEVELOPMENT
+
+- Recognize read-only sed ranges between two patterns in offline evaluations.
+  Check the condition and both branches of simple shell if statements.
+
+- Limit workspace cleanup requests to inspection. Stop after a denial.
+  Add git_guard.py --preview and an optional Codex PreToolUse hook.
+  Reject follow-up commands after preview in cleanup evaluations.
+  Check dry-run flags and allow read-only Git display options.
+
+- Use text help for flag lookup. Keep JSON for defaults, permissions and
+  structured results. Show that --constraints takes a JSON file path.
+  Link requirement and design topics to their files.
+- Run the first remote listing separately. Reuse a successful result within one unchanged read-only check.
+  Recheck after failures, context or configuration changes and before push.
+  Spell out the existing protection for uncommitted code and personal drafts.
+
+- Distinguish piped ripgrep filters from recursive searches in offline
+  evaluations. Recognize `rg --files` exclusions for JSON and JSONL without
+  allowing those files as paths or positive filters.
+- CD-P0-01 remains closed since v0.6.2. CD-P2-14 remains deferred.
+
 ## 0.6.3 STABLE
 
 - Document in-memory Python syntax checks and direct archive previews.

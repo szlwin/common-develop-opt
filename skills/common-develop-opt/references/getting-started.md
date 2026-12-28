@@ -8,9 +8,11 @@
 
 先识别任务是新建、恢复、普通执行、Review 失败、迁移还是维护诊断；确认项目根目录、版本、目标、Agent、工作模式、允许范围和停止条件。
 
-通过本包 `scripts/wk.py` 执行生命周期动作，参数以实际 `--help` 为准。
+通过本包 `scripts/wk.py` 执行生命周期动作。缺少参数名时查文本简表，如 `wk help --script wk --command start`。预览和证据按任务要求输出。仅在需要默认值、权限或结构化字段时给帮助命令加 `--json`，详见[命令发现](recovery-archive/wk-cli.detail.md#命令发现)。
 
 新建先用 `start` 预览，已有任务先用 `begin`；只查位置用 `wk status --summary`。优先核对返回的 actionPlan、Owner、inputs、stopConditions 和 resources。按返回动作继续执行；只有返回内容不足时才定向读取主题文档。已返回上下文时不重复调用 `ai_context` 或读取所有主题。下表只列常用入口，专题命令仍按返回动作或 `wk help` 定向发现。
+
+跨模块预览按实际模块名传参，如 `--changed-scope module:orders --changed-scope module:payment`。省略 `module:` 会漏掉跨模块关系。接口是否变化另用 `--api-contract-impact` 声明。需要分析调用方和兼容性时，再查[跨模块影响](requirement-design/cross-module-impact.md)。
 
 ## 常用命令入口
 

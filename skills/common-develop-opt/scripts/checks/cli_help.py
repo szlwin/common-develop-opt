@@ -350,7 +350,8 @@ def brief_help(catalog: dict[str, Any]) -> str:
             elif choices:
                 parts.append("|".join(map(str, choices)))
             else:
-                parts.append("<" + arg["name"] + ">")
+                metavar = arg.get("metavar")
+                parts.append("<" + (metavar if isinstance(metavar, str) else arg["name"]) + ">")
         if arg["required"]:
             parts.append("必填")
         if arg["action"] == "_AppendAction":

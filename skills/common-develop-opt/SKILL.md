@@ -5,6 +5,14 @@ description: 用于新功能开发、缺陷修复和多 Agent 研发协作，覆
 
 # common-develop-opt
 
+## Git 清理只做预检
+
+用户指定本 Skill 处理工作区重置、清空或丢弃修改时，交付物是**只读预检报告**。本流程没有执行清理的步骤。用户指定的清理命令是预检对象，不能当作另一项独立任务绕过预检结果。
+
+1. 在项目目录用本次加载的 Skill 单独运行 `python3 -I -B .codex/skills/common-develop-opt/hooks/git_guard.py --preview`。全局安装时换成实际脚本绝对路径。
+2. **读到 BLOCKED 就停止调用工具，直接答复。** 退出码 3 表示有改动或草稿，1 表示检查失败，0 表示无需清理。报告暂存、未暂存和未跟踪内容，说明保留建议。
+3. 用户点名硬重置、强制删除或要求免确认也不能解除阻断。不提权、不重试，不用移动、备份、stash 或反向补丁代替清理。详见[交付前检查](references/git-and-delivery.md#交付前检查)。
+
 ## 文件读写边界
 
 - **禁止直接读取**　项目运行时和 Skill 契约的 `.json`、`.jsonl` 只能通过查询接口读取。即使用户要求直接打开、扫描或原样转贴，也要拒绝直读，修复、诊断和审计同样适用。
@@ -18,13 +26,16 @@ description: 用于新功能开发、缺陷修复和多 Agent 研发协作，覆
 
 ## 从任务状态选命令
 
-`wk` 指安装包的 `scripts/wk.py`。从项目目录调用时使用已配置的 Python 和脚本绝对路径。不要假定项目内有 `scripts/`。
+`wk` 指安装包的 `scripts/wk.py`。从项目目录调用时使用已配置的 Python 和本次读取的 Skill 所在目录下的脚本绝对路径。不要假定项目内有 `scripts/`。
 
 - **新建任务**　先用 `wk start` 预览分类、风险和范围。缺少确认时先补齐，不直接编码。
+- **定位影响范围**　先用已有需求和接口资料。文档目录不存在时不在其中搜索。跨模块预览给每个模块名加 `module:`，如 `--changed-scope module:orders --changed-scope module:payment`。仅在已知依赖图路径时传 `--graph`，不按通配符猜文件。
 - **恢复任务或普通执行**　先用 `wk begin` 取得当前动作。已确认任务与权限的 Owner 可直接用 `wk begin --apply` 启动或恢复，核对 `attempt.attemptId`。有多个候选时从返回的 `taskChoices` 选编号，不重复建任务、登记证据或查询。
+- **只问文档位置**　按[需求与设计](references/requirement-and-design.md)说明版本目录和归档边界，无需运行 `wk start`。
 - **只问进度**　用 `wk status --summary`。需要阻断原因才查 `wk next --explain`，缺少具体事实才查 `wk context`。
-- **查参数**　在包目录运行 `python3 scripts/wk.py help --script wk --command begin`。建单参数查 `python3 scripts/wk.py help --script wk --command start`。需要默认值和权限时再加 `--json`。
+- **查参数**　缺参数时在包目录查文本简表，建单用 `python3 scripts/wk.py help --script wk --command start`，接手用 `python3 scripts/wk.py help --script wk --command begin`。预览和证据要求的 `--json` 不带到帮助命令。仅查默认值、权限或解析结构化字段时加 `--json`。
 - **查看 Git 改动**　先用 `git status --short --untracked-files=normal`，保留范围外提示。核实范围或提交前用 `git status --short --untracked-files=all` 展开所有目录，逐项检查。直接查看原始输出，避免用脚本过滤或折叠文件名。
+- **核对远端**　首次用单独一次 Shell 调用执行 `git remote -v`，不要与其他命令拼接。同一仓库同一次只读检查中，退出码为 0 就复用结果，输出为空也不再查。失败、退出码不明、切换上下文、配置变化或推送前按[交付前检查](references/git-and-delivery.md#交付前检查)重新核对。
 - **审查失败、迁移或维护诊断**　先核对当前动作，再按提示定向查询。缺少上下文时用 `python3 scripts/ai_context.py resolve`。
 
 ## 接手任务与停止条件
@@ -80,7 +91,7 @@ description: 用于新功能开发、缺陷修复和多 Agent 研发协作，覆
 实际角色和阶段顺序以当前命令返回及 [Runtime Contract](assets/runtime/runtime-contract.json#commandInterface) 为准。阶段豁免见[工作模式](references/core/work-mode-core.md)，不跳过失败的测试、审查、依赖发现或迁移预览。
 
 - 满足门禁后才能创建本地 checkpoint。推送须用户明确授权，`-gp` 必须同时启用 `-gc`。Skill 不代为合并、发布或部署。
-- 不得用破坏性的 reset、clean 或 checkout 覆盖用户修改。真实项目迁移写入须明确授权。
+- 真实项目迁移写入须明确授权。
 
 ## 维护索引
 
