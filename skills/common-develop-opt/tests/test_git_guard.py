@@ -32,6 +32,8 @@ class GitGuardTests(unittest.TestCase):
         for command in (
             "git 2>/dev/null reset --hard HEAD", "git 2>&1 clean -fd",
             "git --no-pager 2>err clean -fd", "git -C 2>err work clean -fd",
+            r"Move-Item draft.txt .\..\backup", r"Move-Item draft.txt ..\backup -Force",
+            r"Move-Item -Destination ..\backup -Path draft.txt", r"move a dir\..\..\backup",
             r"move a ..\backup", r"Move-Item draft.txt ..\backup",
             "git apply --reverse", "git apply -R patch", "git stash push -u", "git stash",
             'mv -n ./draft.txt "$backup_dir/draft.txt"', "mv draft.txt ../saved/",
@@ -56,6 +58,7 @@ class GitGuardTests(unittest.TestCase):
     def test_pass_through_has_no_permission_grant(self):
         for command in (
             "git apply --check", "git stash show", "mv old.txt new.txt",
+            r"Move-Item draft.txt .\saved\draft.txt -Force",
             "git status --short --untracked-files=all", "git diff --cached --stat",
             "git clean -nd >preview.txt", "git clean -nd # preview", "git clean -n draft.txt",
             "git clean -nd", "git clean -dnx", "git clean -d --dry-run -- draft.txt",

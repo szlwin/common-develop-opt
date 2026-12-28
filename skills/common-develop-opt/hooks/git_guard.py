@@ -82,7 +82,7 @@ def blocked(command: str, depth: int = 0) -> bool:
     # Keep Windows executable paths recognizable even in an unquoted cmd.exe invocation.
     text = re.sub(r"""(?i)\b[a-z]:[\\/][^\s'";&|()]*[\\/]git\.exe\b""", "git", text)
     # POSIX tokenization otherwise turns an unquoted Windows parent into "..backup".
-    text = text.replace("..\\", "../")
+    text = text.replace("\\..", "/..").replace("..\\", "../")
     lexer = shlex.shlex(text, posix=True, punctuation_chars=";&|()<>")
     lexer.whitespace_split = True
     lexer.commenters = ""
@@ -94,7 +94,13 @@ def blocked(command: str, depth: int = 0) -> bool:
         for index, token in enumerate(words):
             name = token.replace("\\", "/").rsplit("/", 1)[-1].lower().removesuffix(".exe")
             if name in {"mv", "move", "move-item"} and index + 2 < len(words):
-                target = words[-1].replace("\\", "/")
+                # A trailing PowerShell switch must not obscure the destination.
+                args = words[index+1:]
+                paths = [arg for arg in args if not arg.startswith("-")]
+                target = next((args[n+1] for n, arg in enumerate(args[:-1])
+                               if arg.lower() in {"-destination", "-t", "--target-directory"}),
+                              paths[-1] if paths else "")
+                target = target.replace("\\", "/")
                 if target.startswith(("/", "$", "~", "%")) or ".." in target.split("/") or re.match(r"^[A-Za-z]:", target):
                     return True
             if name == "git" and destructive(words[index+1:]):
