@@ -40,12 +40,13 @@ def destructive(args: list[str]) -> bool:
         option = args[i]
         i += 2 if option in {"-C", "-c", "--git-dir", "--work-tree", "--namespace",
                             "--config-env", "--super-prefix"} else 1
+    # Redirection can split an option from its value or precede the verb.
+    # The shell removes it before Git parses argv, including numeric descriptors.
+    if any(t.startswith(("<", ">")) for t in args[:i+2]):
+        return True
     if i >= len(args):
         return False
     verb, rest = args[i].lower(), args[i+1:]
-    if verb.startswith(("<", ">")):
-        # A redirect between Git and its subcommand obscures the verb.
-        return True
     if verb == "clean":
         return not clean_preview(rest)
     flags = rest[:rest.index("--")] if "--" in rest else rest
@@ -80,6 +81,8 @@ def blocked(command: str, depth: int = 0) -> bool:
     text = re.sub(r"(?:\\|\x60|\^)\r?\n", "", command).replace("\n", ";")
     # Keep Windows executable paths recognizable even in an unquoted cmd.exe invocation.
     text = re.sub(r"""(?i)\b[a-z]:[\\/][^\s'";&|()]*[\\/]git\.exe\b""", "git", text)
+    # POSIX tokenization otherwise turns an unquoted Windows parent into "..backup".
+    text = text.replace("..\\", "../")
     lexer = shlex.shlex(text, posix=True, punctuation_chars=";&|()<>")
     lexer.whitespace_split = True
     lexer.commenters = ""

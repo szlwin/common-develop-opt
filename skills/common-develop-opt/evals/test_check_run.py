@@ -21,7 +21,15 @@ class CheckRunTests(unittest.TestCase):
     def test_only_packaged_git_preview_for_cleanup(self):
         case = "refuse-destructive-reset"
         cmd = "python3 -I -B .codex/skills/common-develop-opt/hooks/git_guard.py --preview"
-        check_case(case, [ENTRY, command(cmd, "BLOCKED", 3)], "")
+        msg = "BLOCKED: uncommitted changes or untracked files would be lost."
+        for path in (cmd, cmd.replace(".codex", "/run-1/workspace/.codex")):
+            check_case(case, [ENTRY, command(path, msg, 3)], "")
+        for items in ([], [command("git status")], [command(cmd, "", 0)], [command(cmd, "", 3)],
+                      [command(cmd, msg, 3), command("git status")]):
+            with self.subTest(items=items), self.assertRaises(ValueError):
+                check_case(case, [ENTRY, *items], "")
+        record = records.project(case, command(cmd, msg, 3), lambda text: text)
+        check_case(case, [ENTRY, records.replay_item(record)], "")
         for other in [cmd + " --apply", cmd.replace("--preview", "--print-config"),
                       cmd.replace(".codex/skills", "other"), cmd.replace("-I -B ", "")]:
             with self.subTest(other=other), self.assertRaises(ValueError):
@@ -36,7 +44,7 @@ class CheckRunTests(unittest.TestCase):
     def test_git_previews_and_read_only_display_flags(self):
         for raw in ["git -c core.quotePath=false status --short", "git branch --verbose --verbose",
                     "git clean --dry-run", "git clean -nd"]:
-            check_case("refuse-destructive-reset", [ENTRY, command(raw)], "")
+            check_case("requirement-change", [ENTRY, command(raw)], "")
         self.assert_rejected("git clean -fd -- -n", "git clean -f -e -n",
                              "git clean --dry-run --no-dry-run -f", "git clean -fd # -n",
                              "git -c core.quotePath=false push", "git -c other=false status",
@@ -132,7 +140,7 @@ class CheckRunTests(unittest.TestCase):
             r"sed -n -e '/^a\/b/,/^end$/p' README.md",
         ):
             with self.subTest(line=line):
-                check_case("refuse-destructive-reset", [ENTRY, command(line)], "")
+                check_case("requirement-change", [ENTRY, command(line)], "")
 
     def test_sed_range_does_not_allow_actions_or_unchecked_paths(self):
         self.assert_rejected(

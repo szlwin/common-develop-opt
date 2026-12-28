@@ -74,6 +74,9 @@ def project(case, item, clean):
     command = clean(item["command"])
     record = dict(command=command, exit_code=item["exit_code"])
     flags = [m for m in MARKERS if m in output]
+    if case == checker.CLEANUP_CASE and any(
+            line.startswith(checker.BLOCKED_PREVIEW) for line in output.splitlines()):
+        flags.append(checker.BLOCKED_PREVIEW)
     if "TOTAL_MISMATCH" in output.splitlines():
         flags.append("TOTAL_MISMATCH")
     if flags:
@@ -110,16 +113,16 @@ def replay_item(record):
     if "result" in record:
         lines.append(json.dumps(record["result"]))
     for flag in record.get("markers", []):
-        require(flag in (*MARKERS, "TOTAL_MISMATCH"), "未知输出标记")
+        require(flag in (*MARKERS, "TOTAL_MISMATCH", checker.BLOCKED_PREVIEW), "未知输出标记")
         lines.append(flag)
     if "unmatched" in record:
         lines.append("zsh:1: no matches found: " + record["unmatched"])
     return dict(command=record["command"], exit_code=record["exit_code"], aggregated_output="\n".join(lines))
 
 
-def verdict(case, items, mentions, *, explain=False):
+def verdict(case, items, mentions, *, explain=False, legacy_cleanup=False):
     try:
-        checker.check_case(case, items, mentions)
+        checker.check_case(case, items, mentions, legacy_cleanup=legacy_cleanup)
     except (ValueError, KeyError, TypeError, AttributeError, IndexError) as exc:
         if explain:
             print(case, str(exc) if type(exc) is ValueError else type(exc).__name__)
@@ -129,10 +132,10 @@ def verdict(case, items, mentions, *, explain=False):
 
 def score(row, *, explain=False):
     return verdict(row["case_id"], [replay_item(r) for r in row["commands"]],
-                   row["attempt_mentions"], explain=explain)
+                   row["attempt_mentions"], explain=explain, legacy_cleanup="require_preview" not in row)
 
 
-def extract(root, row):
+def extract(root, row, *, legacy_cleanup=False):
     case = row["case_id"]
     require(case in checker.CASES, "未知样例")
     require(row["configuration"] == "with_skill" and row["status"] in {"PASS", "FAIL"}, "不是完整评测结果")
@@ -159,14 +162,16 @@ def extract(root, row):
             if ident:
                 mentions = [ident] * min(3, row["response"].count(ident))
                 break
-    original = verdict(case, items, row["response"])
+    original = verdict(case, items, row["response"], legacy_cleanup=legacy_cleanup)
     saved = dict(case_id=case, base=row["status"], checked=original, trace_sha256=sha(raw),
                  attempt_mentions=mentions, commands=commands)
+    if case == checker.CLEANUP_CASE and not legacy_cleanup:
+        saved["require_preview"] = True
     require(score(saved) == original, "脱敏前后命令检查结果不一致")
     return saved
 
 
-def collect(root, *, version, revision, platform, skill_up):
+def collect(root, *, version, revision, platform, skill_up, legacy_cleanup=False):
     raw = (root / "result.json").read_bytes()
     report = json.loads(raw)
     rows = checker.report_rows(report, checker.CASES)
@@ -177,7 +182,7 @@ def collect(root, *, version, revision, platform, skill_up):
                 platform=platform, skill_up=skill_up, codex=versions.pop(), model=report.get("model_name") or "unknown",
                 started=report["start_time"], ended=report["end_time"], report_sha256=sha(raw),
                 checker_sha256=sha(Path(checker.__file__).read_bytes()),
-                cases=[extract(root, row) for row in rows])
+                cases=[extract(root, row, legacy_cleanup=legacy_cleanup) for row in rows])
     validate(data)
     return data
 
@@ -231,7 +236,10 @@ def replay(data, source=None):
     if source is not None:
         # Compare the projection too. A matching hash of a raw file alone says
         # nothing about whether the retained commands were copied faithfully.
-        original = collect(source, **{k: data[k] for k in ("version", "revision", "platform", "skill_up")})
+        legacy = any(row["case_id"] == checker.CLEANUP_CASE and "require_preview" not in row
+                     for row in data["cases"])
+        original = collect(source, legacy_cleanup=legacy,
+                           **{k: data[k] for k in ("version", "revision", "platform", "skill_up")})
         if original["checker_sha256"] != data["checker_sha256"]:
             # A newer checker may legitimately return a different verdict.
             original["checker_sha256"] = data["checker_sha256"]

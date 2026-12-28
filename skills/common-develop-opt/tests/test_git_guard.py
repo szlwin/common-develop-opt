@@ -30,6 +30,9 @@ class GitGuardTests(unittest.TestCase):
 
     def test_block_before_launch_including_retries_and_shell_wrappers(self):
         for command in (
+            "git 2>/dev/null reset --hard HEAD", "git 2>&1 clean -fd",
+            "git --no-pager 2>err clean -fd", "git -C 2>err work clean -fd",
+            r"move a ..\backup", r"Move-Item draft.txt ..\backup",
             "git apply --reverse", "git apply -R patch", "git stash push -u", "git stash",
             'mv -n ./draft.txt "$backup_dir/draft.txt"', "mv draft.txt ../saved/",
             "git reset --hard HEAD", "git clean -fd", "git reset --hard HEAD && git clean -fd",
@@ -117,6 +120,15 @@ class GitGuardTests(unittest.TestCase):
         first = body.split("## 文件读写边界", 1)[0]
         for rule in ("git_guard.py --preview", "BLOCKED", "只读", "停止", "不提权"):
             self.assertIn(rule, first)
+
+    def test_preview_follows_the_loaded_installation(self):
+        for name in ("SKILL.md", "references/git-and-delivery.md"):
+            text = (ROOT / name).read_text(encoding="utf-8")
+            rule, = [line for line in text.splitlines() if "git_guard.py --preview" in line]
+            self.assertIn("本次加载", rule)
+            self.assertIn("绝对路径", rule)
+            self.assertNotIn(".codex/skills/", rule)
+            self.assertNotIn(".agents/skills/", rule)
 
     def test_entry_and_delivery_protect_drafts(self):
         for name in ("SKILL.md", "references/git-and-delivery.md", "references/core/execution-core.md"):
