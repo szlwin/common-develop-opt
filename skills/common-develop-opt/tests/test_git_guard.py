@@ -82,6 +82,34 @@ class GitGuardTests(unittest.TestCase):
                     event.update(tool_name=tool, tool_input={"command": "git status"})
                     self.assert_denied(guard["guard_turn"](json.dumps(event), state))
 
+    def test_directory_error_revokes_only_after_rechecking_the_directory(self):
+        import runpy
+        import stat
+        import tempfile
+        from unittest.mock import patch
+        guard = runpy.run_path(str(HOOK))
+        for linked in (False, True):
+            with self.subTest(linked=linked), tempfile.TemporaryDirectory() as folder:
+                state = Path(folder)
+                event = dict(session_id="s", turn_id="1", hook_event_name="UserPromptSubmit",
+                             prompt="检查状态")
+                self.assertEqual({}, guard["prompt_response"](json.dumps(event), state))
+                marker, = state.iterdir()
+                event.update(hook_event_name="PreToolUse", tool_name="Bash",
+                             tool_input={"command": "git clean -fd"})
+                recovered = state.lstat()
+                if linked:
+                    # Simulate a link without requiring Windows link privileges.
+                    recovered = type("Link", (), {"st_mode": stat.S_IFLNK})()
+                with patch.object(Path, "lstat", side_effect=[PermissionError, recovered]) as probe:
+                    self.assert_denied(guard["guard_turn"](json.dumps(event), state))
+                    self.assertEqual(2, probe.call_count)
+                if linked:
+                    self.assertEqual(b"1", marker.read_bytes())
+                else:
+                    event.update(tool_name="apply_patch")
+                    self.assert_denied(guard["guard_turn"](json.dumps(event), state))
+
     def invoke(self, payload, *args):
         result = subprocess.run([sys.executable, "-I", "-B", str(HOOK), *args], input=payload,
                                 capture_output=True, encoding="utf-8", timeout=10)

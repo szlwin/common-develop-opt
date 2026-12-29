@@ -139,10 +139,34 @@ def deny() -> dict:
 def turn_path(event: dict, state: Path) -> Path:
     session, turn = event["session_id"], event["turn_id"]
     if (not all(isinstance(x, str) and x.strip() for x in (session, turn))
-            or not state.is_absolute() or state.is_symlink()):
+            or not state.is_absolute()):
         raise ValueError("invalid turn or state directory")
     key = hashlib.sha256(json.dumps([session, turn]).encode()).hexdigest()
     return state / key
+
+
+def state_directory(state: Path) -> bool:
+    info = state.lstat()
+    return stat.S_ISDIR(info.st_mode) and not (
+        getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT)
+
+
+def revoke_after_error(marker: Path) -> None:
+    # A transient failure can occur as early as the first directory check.
+    # Confirm the directory again before touching any entry in it.
+    try:
+        if not state_directory(marker.parent):
+            return
+        try:
+            marker.unlink()
+        except FileNotFoundError:
+            return
+        except OSError:
+            if state_directory(marker.parent):
+                marker.rename(marker.with_suffix(".closed"))
+    except OSError:
+        # The host denies this call even if storage cannot record revocation.
+        return
 
 
 def guard_turn(raw: bytes, state: Path) -> dict:
@@ -153,7 +177,7 @@ def guard_turn(raw: bytes, state: Path) -> dict:
         if event["hook_event_name"] != "PreToolUse":
             return deny()
         marker = turn_path(event, state)
-        if not stat.S_ISREG(marker.lstat().st_mode):
+        if not state_directory(state) or not stat.S_ISREG(marker.lstat().st_mode):
             return deny()
         # Every tool, including non-shell tools, requires readable AND writable
         # state. Closing a turn does not require creating another file.
@@ -175,20 +199,8 @@ def guard_turn(raw: bytes, state: Path) -> dict:
                         pass
             handle.truncate(0)
     except OSError:
-        # A temporary open/read/truncate failure must not leave an active
-        # permit after recovery. Try directory operations after the file closes.
         if marker is not None:
-            try:
-                marker.unlink()
-            except FileNotFoundError:
-                pass
-            except OSError:
-                try:
-                    marker.rename(marker.with_suffix(".closed"))
-                except OSError:
-                    # The host still denies this call. No persistent revocation
-                    # is possible if the entire state directory is unavailable.
-                    pass
+            revoke_after_error(marker)
     except (ValueError, TypeError, KeyError, RecursionError):
         pass
     return deny()
@@ -244,6 +256,8 @@ def prompt_response(raw: bytes, state: Path | None = None) -> dict:
         try:
             marker = turn_path(event, state)
             state.mkdir(mode=0o700, exist_ok=True)
+            if not state_directory(state):
+                return PROMPT_BLOCK
             with marker.open("xb") as handle:
                 handle.write(b"1")
         except (ValueError, KeyError, TypeError, OSError):
