@@ -759,6 +759,17 @@ def command_status(args: argparse.Namespace) -> int:
 
 def command_doctor(args: argparse.Namespace) -> int:
     agent = agent_context.authorize_command(args, "wk", "doctor")
+    if getattr(args, "protection", False):
+        if args.version or args.fix or args.apply:
+            raise WKError("--protection 仅诊断，不能与 --version、--fix 或 --apply 一起使用")
+        from runtime._wk import protection
+        report = protection.inspect(Path(args.project_root or "."))
+        code = int(report["status"] != "PROTECTED")
+        if args.json or getattr(args, "_legacy_output", False):
+            return emit_result(report, args, exit_code=code)
+        print(report["status"], report["message"])
+        print("已核对", ", ".join(report["checks"]))
+        return code
     if args.installation:
         if args.version or args.fix or args.apply:
             raise WKError("--installation 只检查安装环境，不能与 --version、--fix 或 --apply 一起使用")
@@ -772,7 +783,7 @@ def command_doctor(args: argparse.Namespace) -> int:
         print("复查", payload["recheckCommand"])
         return exit_code
     if args.project_root or not args.version:
-        raise WKError("项目诊断需要 --doc-root 和 --version，--project-root 仅用于 --installation")
+        raise WKError("项目诊断需要 --doc-root 和 --version，--project-root 仅用于 --installation 或 --protection")
     if bool(getattr(args, "apply", False)) and not bool(getattr(args, "fix", False)):
         raise WKError(
             "doctor --apply 必须同时指定 --fix；默认 doctor 保持只读",

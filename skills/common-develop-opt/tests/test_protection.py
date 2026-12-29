@@ -1,0 +1,210 @@
+"""No real user config, approvals, model requests or destructive Git commands."""
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+from runtime._wk import protection as guard, setup_skill as setup
+
+
+class ProtectionTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.home = Path(tmp.name).resolve()
+        self.root = self.home / "项目 with spaces"
+        self.root.mkdir()
+        self.target = self.root / ".agents/skills/common-develop-opt"
+        self.config = self.root / ".codex/hooks.json"
+
+    def install(self, **kw):
+        return setup.install(self.root, **kw)
+
+    def status(self, **fields):
+        def query(cli, root):
+            hooks = [dict(eventName=event[0].lower() + event[1:], source="project",
+                          sourcePath=str(self.config), enabled=True, trustStatus="trusted",
+                          handlerType="command", timeoutSec=10, **{"async": False},
+                          command=groups[-1]["hooks"][0]["command"])
+                     for event, groups in json.loads(self.config.read_bytes())["hooks"].items()
+                     if event in guard.EVENTS]
+            if hooks:
+                hooks[0].update(fields)
+            return hooks
+        with patch.object(guard, "host", return_value="/usr/bin/codex"), patch.object(guard, "query", query):
+            return guard.inspect(self.root)["status"]
+
+    def test_doctor_without_configuration_has_no_side_effects(self):
+        result = subprocess.run([sys.executable, str(ROOT / "scripts/wk.py"), "doctor",
+                                 "--protection", "--json"], cwd=self.root, capture_output=True)
+        self.assertNotEqual(0, result.returncode)
+        self.assertEqual("UNPROTECTED", json.loads(result.stdout)["status"])
+        self.assertEqual([], list(self.root.iterdir()))
+
+    def test_global_install_does_not_register_hooks_or_touch_projects(self):
+        setup.install(self.home, globally=True)
+        self.assertTrue((self.home / ".codex/skills/common-develop-opt/SKILL.md").is_file())
+        self.assertFalse((self.home / ".codex/hooks.json").exists())
+        self.assertFalse(self.config.exists())
+
+    def test_preserves_custom_hooks_and_rollback_restores_exact_bytes(self):
+        other = {"hooks": [{"command": "echo other", "type": "command"}]}
+        old = json.dumps({"hooks": {"PreToolUse": [other], "Stop": [other]}}).encode()
+        self.config.parent.mkdir()
+        self.config.write_bytes(old)
+        self.target.mkdir(parents=True)
+        (self.target / "SKILL.md").write_bytes(b"previous")
+        backup = self.install()
+        data = json.loads(self.config.read_bytes())["hooks"]
+        self.assertEqual([other], data["Stop"])
+        self.assertEqual(other, data["PreToolUse"][0])
+        self.assertEqual(2, len(data["PreToolUse"]))
+        self.assertEqual("PROTECTED", self.status())
+        self.assertIsNone(self.install())
+        self.install(rollback=backup)
+        self.assertEqual(old, self.config.read_bytes())
+        self.assertEqual(b"previous", (self.target / "SKILL.md").read_bytes())
+
+    def test_active_host_and_exact_commands_required(self):
+        self.install()
+        self.assertEqual("PROTECTED", self.status())
+        self.assertEqual("UNTRUSTED", self.status(trustStatus="modified"))
+        for change in ({"enabled": False}, {"command": "echo fake"}, {"matcher": "Bash"},
+                       {"source": "user"}, {"async": True}):
+            self.assertNotEqual("PROTECTED", self.status(**change))
+        with patch.object(guard, "host", side_effect=ValueError("unsupported")):
+            self.assertEqual("BROKEN", guard.inspect(self.root)["status"])
+        self.config.write_bytes(self.config.read_bytes().replace(b'"block"', b'"allow"'))
+        self.assertEqual("BROKEN", self.status())
+
+    def test_tampering_blocks_launch_and_rollback_after_new_edits(self):
+        backup = self.install()
+        snapshot, = self.config.parent.glob("git-guard/*/hooks/git_guard.py")
+        snapshot.chmod(0o600)
+        snapshot.write_bytes(b"changed")
+        self.assertEqual("BROKEN", self.status())
+        (self.target / "notes").write_bytes(b"keep")
+        with self.assertRaises(ValueError):
+            self.install(rollback=backup)
+        self.assertEqual(b"keep", (self.target / "notes").read_bytes())
+
+    def test_invalid_json_and_unsafe_backup_name_do_not_overwrite(self):
+        self.config.parent.mkdir()
+        self.config.write_bytes(b'{"hooks": {}, "hooks": {}}')
+        with self.assertRaises(ValueError):
+            self.install()
+        with self.assertRaises(ValueError):
+            self.install(rollback="../x")
+        self.assertFalse(self.target.exists())
+        self.assertEqual(b'{"hooks": {}, "hooks": {}}', self.config.read_bytes())
+
+    def test_config_failure_restores_previous_package(self):
+        self.target.mkdir(parents=True)
+        (self.target / "SKILL.md").write_bytes(b"old")
+        with patch.object(setup, "write_config", side_effect=PermissionError):
+            with self.assertRaises(PermissionError):
+                self.install()
+        self.assertEqual(b"old", (self.target / "SKILL.md").read_bytes())
+        self.assertFalse(self.config.exists())
+
+    def test_rollback_first_install_preserves_unrelated_state_and_can_be_undone(self):
+        token = self.install()
+        undo = self.install(rollback=token)
+        self.assertFalse(self.target.exists())
+        self.assertFalse(self.config.exists())
+        self.install(rollback=undo)
+        self.assertEqual("PROTECTED", self.status())
+
+    def test_backup_mismatch_and_later_hook_edits_are_rejected(self):
+        self.config.parent.mkdir()
+        self.config.write_bytes(b'{"hooks":{}}')
+        token = self.install()
+        original = self.config.read_bytes()
+        self.config.write_bytes(original + b" ")
+        with self.assertRaises(ValueError):
+            self.install(rollback=token)
+        self.assertEqual(original + b" ", self.config.read_bytes())
+        self.config.write_bytes(original)
+        saved = self.config.parent / "git-guard/project-backups" / token / "hooks.previous"
+        saved.write_bytes(b"changed")
+        with self.assertRaises(ValueError):
+            self.install(rollback=token)
+        self.assertEqual(original, self.config.read_bytes())
+
+    def test_edited_project_skill_cannot_pass_using_clean_source(self):
+        self.install()
+        (self.target / "SKILL.md").write_bytes(b"changed")
+        self.assertEqual("BROKEN", self.status())
+
+    def test_redirected_paths_are_rejected_before_writing(self):
+        try:
+            self.config.parent.symlink_to(self.home, target_is_directory=True)
+        except OSError as exc:
+            if getattr(exc, "winerror", None) != 1314:
+                raise
+            # Standard Windows users can still check the reparse-point branch.
+            with patch.object(Path, "lstat") as probe:
+                probe.return_value.st_mode = 0
+                probe.return_value.st_file_attributes = 1024
+                with self.assertRaises(ValueError):
+                    guard.local(self.root, ".codex")
+            return
+        with self.assertRaises(ValueError):
+            self.install()
+        self.assertFalse((self.home / "git-guard").exists())
+
+    def test_git_exclusions_preserve_existing_entries(self):
+        rules = self.root / ".git/info/exclude"
+        rules.parent.mkdir(parents=True)
+        rules.write_bytes(b"keep")
+        self.install()
+        self.install()
+        self.assertTrue(rules.read_bytes().startswith(b"keep\n"))
+        self.assertEqual(1, rules.read_bytes().count(b"/.codex/hooks.json"))
+
+    def test_incomplete_and_duplicate_entries_fail_closed(self):
+        self.install()
+        current = json.loads(self.config.read_bytes())
+        groups = current["hooks"]["PreToolUse"]
+        groups *= 2
+        self.config.write_text(json.dumps(current), encoding="utf-8")
+        self.assertEqual("BROKEN", self.status())
+        groups.clear()
+        self.config.write_text(json.dumps(current), encoding="utf-8")
+        self.assertEqual("BROKEN", self.status())
+
+    def test_unverified_host_and_forwarded_flags_cannot_start_codex(self):
+        with patch.object(guard.shutil, "which", return_value=sys.executable), patch.object(
+                subprocess, "check_output", return_value=b"codex-cli unknown"):
+            with self.assertRaises(ValueError):
+                guard.host(self.root)
+        for args in (["--write"], ["--launch", "--sandbox", "danger-full-access"],
+                     ["--launch", "--dangerously-bypass-hook-trust"]):
+            result = subprocess.run([sys.executable, str(ROOT / "scripts/install.py"),
+                                     "--project", str(self.root), *args], capture_output=True)
+            self.assertEqual(2, result.returncode)
+        self.assertEqual([], list(self.root.iterdir()))
+
+    def test_launch_refuses_unverified_sessions_and_pins_policy(self):
+        with patch.object(guard, "inspect") as probe, patch.object(subprocess, "call", return_value=0) as start:
+            for status in ("BROKEN", "UNPROTECTED", "UNTRUSTED"):
+                probe.return_value = {"status": status}
+                with self.assertRaises(ValueError):
+                    guard.launch(self.root, write=True)
+            start.assert_not_called()
+            probe.return_value = {"status": "PROTECTED", "cli": "/usr/bin/codex"}
+            for write, policy in ((False, "read-only"), (True, "workspace-write")):
+                self.assertEqual(0, guard.launch(self.root, write=write))
+                argv = start.call_args.args[0]
+                self.assertEqual(policy, argv[argv.index("--sandbox")+1])
+                self.assertIn("never", argv)
+                self.assertNotIn("--dangerously-bypass-hook-trust", argv)
+
+
+if __name__ == "__main__":
+    unittest.main()

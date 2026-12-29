@@ -1,4 +1,4 @@
-34d83306fdcc604cdc0f131c798fde742a21f5ca8f822d0a5a9d627d0539929e  ./CHANGELOG.md
+b0262c0168aa14c060fa0fc11a5a53455ae254a345fd8eacb7d1e3f447a5f3de  ./CHANGELOG.md
 48a1d76ca24bb10fa9e57050cf728605e61585d869fd0868ccf8eea9da3c65c9  ./README.md
 4bb6483f6c174d6f4c79a0b59fae74b02b2ad7fff884a6a251ef25545e9095c9  ./SKILL.md
 d372638b5984fc29536ef53b6c1db29ef762af2077e359c980eb853ac2f28754  ./agents/openai.yaml
@@ -59,7 +59,7 @@ d12ccf30ef97b634033c4a22d64134d87d81228003ac0caa6b4616d79f329bfc  ./assets/packa
 f1ccf2fe774832bf47267d9cc3663e2f0b1eb7f2d9521fe7ef14a5013b1274a3  ./assets/package/resource-catalog.schema.json
 523e7867cd13041c21b7bfb20b6cac29ef669082518ac6130ba9cfde35b00e16  ./assets/package/work.template.md
 919b1ef407d11b51d425cb351906edd7541b17bb636b387d04ec747f74f02c9b  ./assets/package/work_record.template.md
-094a438222141792fe54ad0c882a7466fffe7896aa58dc9ec20546bcf17d292f  ./assets/resource-index.json
+1de188e55da49ed83b09fd10c9b421805d131d007f617f695595a10e21c369fd  ./assets/resource-index.json
 a0fedcef7e0dbedd624abf12904cdc9532d4a358a95845a5f5afb125b85e7f55  ./assets/review/acceptance-assertion.schema.json
 43c7a08fe3c61dc5ebee22848b5f861f588d13c7ceee5295ae7ceff7ae0e2404  ./assets/review/evidence.schema.json
 c2b387b40ff5be6826c764e5196e0b2b25666698667a0f6bf4f8828a0615df48  ./assets/review/manual-review-guides.json
@@ -119,7 +119,7 @@ b6b4fcc499e579bd418ad7f8741863e9ffffc1187f30a662556d1f1b4cb2fd35  ./references/c
 68fd8f5e9c564390d7e92cb54b3ecd6ad0150655cffe1a10442eb09260f3dfc7  ./references/diagnostics/dependency-discovery.md
 d0e1e97a14694e2aca3f454f7a54d8127be82eb9d7824391c4f2877b9beafab3  ./references/diagnostics/fault-codes.md
 e62ca9f8dedc8135e279923fb73a9cffa69c2eaaa699ebfc304bf883eb89cf13  ./references/fault-codes.md
-a5b0441cbfbbaa64ac8325f6d8af38d63dac24e9fa33118c2b520125e4ca1e39  ./references/getting-started.md
+5ac6cc7c5c2fbd139689b2437385beb8196bf910afbf11d5abc4a66326399ab4  ./references/getting-started.md
 7b2888b0d9583382f078ff295b487e8e990afbf33188035c6b5b35bc042d3ae7  ./references/git-and-delivery.md
 bdab7f49a1e3ee5055274e185e0df15f45f1f9ca99bc6ba96c6a0a4531e20c59  ./references/git-delivery/README.md
 26beab1e18faa24308ab0c5d74c3539d9e80ad5326e88222111b301e126b1846  ./references/git-delivery/acceptance-core.md
@@ -157,7 +157,7 @@ bc0716108b7cbc6eaa410f84d9625a8c4d44c5ae7d5b6714e4d5de1dbf1cca6c  ./references/r
 df8cfad1f55b980fc50743df5b16ac4f8ab40d10759fa1c98ccc22dec19cd1b9  ./references/recovery-archive/task-context-optimization.md
 e6b1d750de07039452712d4dec8c8038b8bed3aeaeb15fb973d36023e86518cd  ./references/recovery-archive/task-verification-core.md
 e53ab4dc7c6eb423a73b09eba2a82cd41e77ad534fc8e8ff6327e8e32bb373d1  ./references/recovery-archive/wk-ar-state-core.md
-e195ee7aa2a5483534eddd81f151a0e8ff454b887699aa7edd1336636b9059d4  ./references/recovery-archive/wk-cli.detail.md
+4e52f6bc36eb0893b8e4bec737dbab09d2c4586dcfcfc57d871ac97f096d1936  ./references/recovery-archive/wk-cli.detail.md
 abee8d7d5342082c2c8bef068b7d8d4038b5f8a56ce467b926ec15fbf20ba0f4  ./references/recovery-archive/wk-cli.md
 b58d7a777b8b394798277a7182175aba6314ec4ef437eeccc6d7d3403e502b51  ./references/reference-catalog.json
 c2b1ff0d9c4a4b239a445c2905075358539f095c3128850a621ec6aa766fd959  ./references/requirement-and-design.md
@@ -330,7 +330,7 @@ fa3fc02085a38da357c06a0da680fb8cd8b646e364c229e8a09d21f6bacb2004  ./scripts/docu
 def04b772f491211dcfa4f0e73105f9fee44ac973e2913938ac845e0fc3a433d  ./scripts/document_core/tables.py
 9121d27e89a654264a012381703171285ae27a2bbc35b5cc65a8c4072b174d07  ./scripts/document_core/task_plan.py
 bbba578e28b1120d6dcff0376e9948002080b19b1f38c4d6182710c28952d9b0  ./scripts/document_core/union_language.py
-c123c847013dc9c0d246a5b6faa555cac926f1f7a99f67fc0f4acb91443e06b8  ./scripts/document_core/wk_dispatcher.py
+b7cf381e348ef7f3601f28776a607c3d71bf755a4b9e2a81249dcc9aac119634  ./scripts/document_core/wk_dispatcher.py
 35963340d0752dd25fd3711090401368615f821a17df7fb137703b8d0f8c397a  ./scripts/document_core/wk_handlers.py
 c73286aad84de67979ef3f3a4c106d33f02f669044df726315550d669bba2c45  ./scripts/document_portal.py
 d4eb155cdd6e455ebe74efb1401fa4c7b4ad5f083d3e572bb5d72f779a87a6c2  ./scripts/document_style.py
@@ -341,6 +341,7 @@ c58da4288fbd3fb36dd62260fad8ba338cf995bc599c9952a823f6e126b90425  ./scripts/git_
 c8dcdb13d6ce2d740f431d3fdfdb94ec063a3e2230a74ee0630bebd9c65c77e3  ./scripts/governance_profile.py
 3a5c4a76e11a6f58420b2d441cb2329f6afd3bc99b908599c5128420bd7ca6f5  ./scripts/impact_adapter.py
 6c05051590834d94a9015c372fc434479afd2152e811b27232916fe305330aa6  ./scripts/independent_test_environment.py
+ef1f92961e10307f563e50e1e94b956e9cbf8d4c18bb2bff9d5a4ff4b6f475f8  ./scripts/install.py
 3c0349f0eb507b3c3fe2f229dbda47bbfe8a6738fd6d42c1f42543e65e7a9797  ./scripts/long_task.py
 e984d74cb35ccd02a5d1a95aceb81e26ce9508348325f653d472dff11dbe77a0  ./scripts/maintenance/cli_probe.py
 2c5082e64b5d2f8ea545d3115daf14d220a56e333a66f72639a7cd158155567b  ./scripts/maintenance/inspection_io.py
@@ -384,7 +385,7 @@ f7c4fae8f5f47541079851dd0cc3ca865d368c79b78a0ce932457358cfd2a9e1  ./scripts/runt
 a5232bdef612a7d16b29a465ca9b9db3a9c2db087b5af9cbf28f28455868427e  ./scripts/runtime/_core/step_plan.py
 cc431eb2f30dc150fb790e0cbe215feb112324724291b65fb45831d891b5ed77  ./scripts/runtime/_core/validation.py
 233253337c962995f8f6c338a134433bb229ea3bab73664491b4c5448c1f2ef3  ./scripts/runtime/_core/wk_cli.py
-c03dcdf0518d5155762fe3514a87c07b1b09613cb529636041fa9f6b7c5efcf5  ./scripts/runtime/_core/wk_commands.py
+4291a2cea8060054a7ad9abd6f35b1f82bafcca09dcfcd5109263079039706c4  ./scripts/runtime/_core/wk_commands.py
 434be7af27786b72a00673c3e118f2d68c43c4f5769b7fa6fdd960dc024d26d2  ./scripts/runtime/_evidence/__init__.py
 0f4f8b1f60c6bb2657b191fa131fb0085ede0f87c9fdd5fdb4a7b187b8ef736f  ./scripts/runtime/_long_task/__init__.py
 66e2b0024888434e30d546cba59724b805c96f8316958ce798ce2310308cb48a  ./scripts/runtime/_long_task/amendment_validation.py
@@ -441,9 +442,11 @@ b500224b72b280f114350fe4a7136e1841126b0e48af0179220caaca54070bb8  ./scripts/runt
 bd5362479db772e5c8499d15b1cb3e1bf03fe444092ffa9552ebfb1c74caabf6  ./scripts/runtime/_wk/guidance.py
 5863f543496287711e07766ff550766b6c019d66adbf98dbfe6800f8cfc8e3a1  ./scripts/runtime/_wk/installation.py
 852b3157f0b69a50bf7b48a2cb25b31977650749ddde8416714fb8ed1af10d96  ./scripts/runtime/_wk/orchestration.py
+6f87f0ba0f6c184d1a828dd9fd8b4556a699f3ac4952601a6c5b1f86cf98211b  ./scripts/runtime/_wk/protection.py
 911c63a845b5c244764dffa5b5c7347b0058faa4f445ccde7f7ce58c3041d66d  ./scripts/runtime/_wk/result_projection.py
 0dd0b838d78d864d18167af11b09931cf9c378f30a688e3811b427a98f3d0367  ./scripts/runtime/_wk/result_recorder.py
 d4d4bbb1598c88944a9076312a8da41f0cc00ab7e40f31de4e31bdcb2fa09e2e  ./scripts/runtime/_wk/risk.py
+dcac5d3ce5b08601291f512d0bf624e8ae0f76505d7fbedf1522a466b7c5b015  ./scripts/runtime/_wk/setup_skill.py
 ce82e49a943fd6f01a4d80ffc3feeeb1b1142417eb642b44224702e6e95b74d8  ./scripts/runtime/ai_context.py
 f2e50c08f914c6e84c058002e3c8f5997354368885ee61c86ff413525604886a  ./scripts/runtime/artifact_relations.py
 3b1acffad202cf41933938f9ce48445a9e2250ae5f84c63977a67d7248c0eba7  ./scripts/runtime/authority_consistency.py
@@ -567,6 +570,7 @@ dfaac15b2ebb88e56f9a5c8edd6612cb641aaf2c79d9ab78602f15913e85f90e  ./tests/test_p
 674db837e1a2ce3e750b638b0396f1b1283ef4f4c9505be778941a62561bf11a  ./tests/test_phase2_guidance.py
 57962e9924eab6e87d1a2d82140b5c4d0eb0fdce44960b6f0a3f38a2d70b8ceb  ./tests/test_phase3_lifecycle.py
 73f7237b96299e3eec4a8d9a3d3d68d260668e6ab7ea7201134d40dc74cc2b16  ./tests/test_project_discovery.py
+6b634d25068608e061f479e266b424b17c5a770a41bdbfc9c6bc64c88565db1c  ./tests/test_protection.py
 66551074b648ffec39d60bfae546792bca1f90c3764bd809306c014b650154ac  ./tests/test_protocol_and_discovery.py
 532be11c5f4c083e7c74d518750b510614585abc920910d397967dbf56cb044b  ./tests/test_publish_candidate.py
 5ac0f75ecf18979b6a3ce4b3053ce1bae31f619ed90158814cd82c315a98d25c  ./tests/test_r3_write_pilot.py

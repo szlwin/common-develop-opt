@@ -2,6 +2,11 @@
 
 ## 0.6.4 DEVELOPMENT
 
+- Add a project installer with backups and rollback, plus a separate global
+  install that leaves host hooks untouched. Check the package, both project
+  hooks and live Codex trust with wk doctor --protection. The checked launch
+  path stops on verification failure and defaults to read-only.
+
 - Block recognized workspace cleanup prompts before dispatch with a trusted
   project hook. Require an active turn for every supported tool. Deny
   agent-run previews and dangerous commands, then close the turn. Run

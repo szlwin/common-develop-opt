@@ -6,6 +6,8 @@
 
 先在项目目录运行 `python scripts/wk.py doctor --installation`，把示例中的 Python 和脚本路径换成实际安装位置。项目还没有版本目录也可以检查。要检查别的目录，加 `--project-root`。诊断会创建并清理临时文件，不会安装依赖、修改任务或申请权限。加 `--json` 可获取实际解释器路径、各项结果和复查命令。
 
+项目保护单独用 `wk doctor --protection` 检查，可加 `--project-root` 和 `--json`。它检查安装清单、本地脚本和两项钩子，并向新启动的 Codex 应用服务器核对启用与信任状态。只有 `PROTECTED` 返回 0。未配置为 `UNPROTECTED`，未获得宿主信任为 `UNTRUSTED`，配置不完整、版本不匹配或查询失败为 `BROKEN`。安装检查通过不能替代保护检查。
+
 推荐命令沿用启动 CLI 的解释器。Windows 默认生成 CMD 命令，在 PowerShell 中先执行 `$env:WK_SHELL = "powershell"`。macOS 和 Linux 默认使用 Bash。项目自己声明的验证命令仍交给 Windows 的 CMD 或其他平台的 Bash，保留原文、工作目录和超时设置。
 
 ## 命令发现
