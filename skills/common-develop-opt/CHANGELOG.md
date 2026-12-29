@@ -3,8 +3,9 @@
 ## 0.6.4 DEVELOPMENT
 
 - Block recognized workspace cleanup prompts before dispatch with a trusted
-  project hook. Deny subsequent local tool calls in a turn after Git preview
-  or a denied command. Request blocking on hook failure. Reinstall both
+  project hook. Require an active turn for every supported tool. Deny
+  agent-run previews and dangerous commands, then close the turn. Run
+  previews manually in a terminal. Block on hook failure. Reinstall both
   project hooks and review their commands before enabling this protection.
 
 - Recognize read-only sed ranges between two patterns in offline evaluations.

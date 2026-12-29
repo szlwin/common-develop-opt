@@ -92,7 +92,7 @@ python3 -I -B "$HOME/.codex/skills/common-develop-opt/hooks/git_guard.py" --prin
    script. Hooks run outside the sandbox. Never trust an unreviewed checkout.
 2. Add the generated `UserPromptSubmit` and `PreToolUse` entries to that
    project's `.codex/hooks.json`. Preserve unrelated hooks. Replace any
-   earlier Bash-only entry for this script. Keep local configuration,
+   earlier entries for this script, including the prompt hook. Keep local configuration,
    script copies and `.codex/git-guard-state/` out of version control.
 3. Start a new Codex session in the trusted project. Open `/hooks`, verify
    the interpreter, script, arguments and project source for each entry,
@@ -100,11 +100,12 @@ python3 -I -B "$HOME/.codex/skills/common-develop-opt/hooks/git_guard.py" --prin
    disable or remove just these two entries. Review again after updates.
 
 The prompt hook rejects recognized cleanup requests before model dispatch,
-even when the Skill was not named. The tool hook blocks destructive Git
-commands and denies later supported tool calls in the same turn after a
-preview or a denial. The local state consists of empty files named by a
-digest of the session and turn IDs. Neither hook logs the prompt. A new
-turn is independent. Run previews directly in your terminal if needed.
+even when the Skill was not named. For other prompts it creates a one-byte
+permit named by a digest of the session and turn IDs. Every supported tool
+needs a valid, writable permit. The tool hook denies recognized destructive
+Git commands and agent-run previews, then revokes the permit for the rest
+of the turn. Neither hook logs the prompt. Run previews directly in your
+terminal. Each new turn requires its own permit.
 
 Use a host supporting both events and `onFailure: block`. This was verified
 with Codex CLI 0.180.0-alpha.5.1. The hooks can miss unfamiliar phrasing,

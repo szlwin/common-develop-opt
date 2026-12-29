@@ -142,3 +142,34 @@ jobs:
           path: ${{ runner.temp }}/limited.log
           if-no-files-found: error
           retention-days: 14
+
+  git-host:
+    if: github.event_name == 'workflow_dispatch'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-26-intel, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check project hooks against a local model stub
+        shell: python {0}
+        run: |
+          import os, pathlib, shutil, subprocess, sys
+          prefix = pathlib.Path(os.environ["RUNNER_TEMP"]) / "hook-cli"
+          subprocess.check_call([shutil.which("npm"), "install", "--prefix", str(prefix),
+                                 "--ignore-scripts", "--no-audit", "--no-fund",
+                                 "@openai/codex@0.180.0-alpha.5.1"])
+          binary = "codex.exe" if os.name == "nt" else "codex"
+          cli, = [p for p in (prefix / "node_modules/@openai").rglob(binary) if p.is_file()]
+          subprocess.check_call([sys.executable, "project_doc/evals/git-host/check_host.py",
+                                 "--codex", str(cli)])

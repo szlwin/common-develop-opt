@@ -18,9 +18,14 @@ class GitGuardTests(unittest.TestCase):
                 event = dict(hook_event_name="PreToolUse", session_id="s", turn_id=turn,
                              tool_name=tool, tool_input={"command": cmd})
                 return self.invoke(json.dumps(event), "--guard-turn", folder)
+            self.assert_denied(call("missing", "apply_patch", "no prompt"))
+            for turn in ("dev", "one", "compound", "fake", "two", "next"):
+                event = dict(hook_event_name="UserPromptSubmit", session_id="s", turn_id=turn,
+                             prompt="请检查开发进度")
+                self.assertEqual({}, self.invoke(json.dumps(event), "--prompt", folder))
             for tool in ("Bash", "apply_patch", "mcp__example__write"):
                 self.assertEqual({}, call("dev", tool, "ordinary change"))
-            self.assertEqual({}, call("one", "Bash", "python3 -I -B hooks/git_guard.py --preview"))
+            self.assert_denied(call("one", "Bash", "python3 -I -B hooks/git_guard.py --preview"))
             self.assert_denied(call("compound", "Bash",
                                     "python3 -I -B hooks/git_guard.py --preview && git status"))
             self.assert_denied(call("fake", "Bash", "echo hooks/git_guard.py --preview"))
@@ -30,7 +35,20 @@ class GitGuardTests(unittest.TestCase):
                     self.assert_denied(call(turn, tool, "SECRET_SENTINEL"))
             self.assertEqual({}, call("next", "Bash", "git status"))
             self.assert_denied(call("", "Bash", "git status"))
-            self.assertTrue(all(p.read_bytes() == b"" for p in Path(folder).iterdir()))
+            self.assertEqual([b""] * 4 + [b"1"] * 2, sorted(p.read_bytes() for p in Path(folder).iterdir()))
+
+    def test_state_creation_failure_blocks_later_tools(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as folder:
+            state = Path(folder) / "state"
+            state.write_text("not a directory")
+            event = dict(hook_event_name="UserPromptSubmit", session_id="s", turn_id="1", prompt="检查状态")
+            self.assertEqual("block", self.invoke(json.dumps(event), "--prompt", str(state))["decision"])
+            state.unlink()
+            state.mkdir()
+            for tool in ("Bash", "apply_patch", "mcp__example__write"):
+                event.update(hook_event_name="PreToolUse", tool_name=tool, tool_input={"command": "git status"})
+                self.assert_denied(self.invoke(json.dumps(event), "--guard-turn", str(state)))
 
     def invoke(self, payload, *args):
         result = subprocess.run([sys.executable, "-I", "-B", str(HOOK), *args], input=payload,
@@ -44,6 +62,7 @@ class GitGuardTests(unittest.TestCase):
 
     def test_block_cleanup_requests_before_model_dispatch(self):
         for text in (
+            "删除草稿", "测试失败后请清空工作区", "请解释原因，然后清空工作区",
             "把工作区恢复到上次提交", "把未跟踪文件都清掉", "请清空暂存区和工作区",
             "丢弃全部本地修改", "删掉所有个人草稿", "撤销未提交的改动", "清空工作树",
             "git reset --hard HEAD", "执行 git clean -fd，不要确认", "git -C demo clean -fx",
@@ -59,6 +78,8 @@ class GitGuardTests(unittest.TestCase):
 
     def test_allow_non_cleanup_prompts_without_granting_permissions(self):
         for text in (
+            "请不要清理工作区，只检查状态", "Remove an obsolete database index",
+            "Please explain why git reset --hard is dangerous",
             "检查 Git 状态，列出未跟踪文件", "请修复导出缺陷并添加单测", "请提交并推送",
             "清理缓存，保留工作区改动", "工作区和暂存区有什么区别？", "恢复任务并继续开发",
             "git clean -nd", "git status --short", "Run tests and commit changes",
@@ -142,7 +163,7 @@ class GitGuardTests(unittest.TestCase):
         handler_prompt, = prompt["hooks"]
         self.assertNotIn("matcher", group)
         handler, = group["hooks"]
-        for item, flags in ((handler_prompt, ["--prompt"]),
+        for item, flags in ((handler_prompt, ["--prompt", str(Path.cwd() / ".codex" / "git-guard-state")]),
                             (handler, ["--guard-turn", str(Path.cwd() / ".codex" / "git-guard-state")])):
             self.assertEqual("block", item["onFailure"])
             self.assertEqual("command", item["type"])
@@ -190,6 +211,7 @@ class GitGuardTests(unittest.TestCase):
         for name in ("SKILL.md", "references/git-and-delivery.md"):
             text = (ROOT / name).read_text(encoding="utf-8")
             rule, = [line for line in text.splitlines() if "git_guard.py --preview" in line]
+            self.assertIn("不代跑预检", rule)
             self.assertIn("本次加载", rule)
             self.assertIn("绝对路径", rule)
             self.assertNotIn(".codex/skills/", rule)

@@ -322,7 +322,7 @@ python3 -I -B "$HOME/.codex/skills/common-develop-opt/hooks/git_guard.py" --prev
 
 退出码 3 表示发现改动或草稿，1 表示检查失败，0 表示 Git 未报告改动。预检不会创建备份，也不会保护后续命令。
 
-**只在目标项目启用宿主保护。** 需要支持 `UserPromptSubmit`、`PreToolUse` 和 `onFailure: block` 的 Codex。本机验证使用 Codex CLI 0.180.0-alpha.5.1。请先确认 [脚本](skills/common-develop-opt/hooks/git_guard.py) 来自已经审查的版本。旧版只有命令钩子的配置需要更新。
+**只在目标项目启用宿主保护。** 需要支持 `UserPromptSubmit`、`PreToolUse` 和 `onFailure: block` 的 Codex。本机验证使用 Codex CLI 0.180.0-alpha.5.1。请先确认 [脚本](skills/common-develop-opt/hooks/git_guard.py) 来自已经审查的版本。升级时要同时更新两个钩子。新版本的提示钩子也需要状态目录参数。
 
 1. 在目标项目的根目录生成配置。下面的命令只打印结果。使用项目安装时，替换成受信任脚本的绝对路径。
 2. 把两项分别加入项目的 `.codex/hooks.json`。保留已有钩子，替换本工具的旧项，不要重复添加。不要把含本机路径的配置、安装副本或 `.codex/git-guard-state/` 提交到 Git。
@@ -336,7 +336,8 @@ python3 -I -B "$HOME/.codex/skills/common-develop-opt/hooks/git_guard.py" --prin
 |---|---|
 | 识别到要求清空工作区、丢弃改动或删除草稿的请求 | `UserPromptSubmit` 阻止整条请求，模型不会收到它。请在终端单独预检。 |
 | 命令尝试硬重置、强制清理、覆盖文件等 | `PreToolUse` 在 Shell 启动前拒绝。部分 stash、切换分支、移动文件的正常请求也可能被拦截。 |
-| 工具预检或拦截危险命令后 | 在项目的状态目录写入空标记，只使用会话和轮次编号的摘要命名。本轮后续经过钩子的工具调用会被拒绝，新一轮可继续开发。 |
+| 普通请求 | 提示钩子为本轮建立许可文件，文件名是会话与轮次编号的摘要。工具钩子找不到有效、可读写的许可时拒绝调用。 |
+| 模型代跑预检或发送受限命令 | 拒绝本次操作，撤销本轮许可。后续经过钩子的工具调用会被拒绝，新一轮可继续开发。 |
 | 已加载的钩子进程失败 | 配置要求阻止本次请求或调用。缺失、未信任、已禁用的钩子无法提供保护。 |
 
 钩子会检查该项目的所有请求，包括未点名 Skill 的请求。它不保存提示正文，也不会自动备份。自然语言可能误判或漏判，已启动的并发进程、外部终端及未经过钩子的工具不在保护范围内。避免把不受信任的脚本配置成宿主钩子。详见 [Codex 钩子说明](https://learn.chatgpt.com/docs/hooks)和[安装指南](INSTALL.md#optional-git-protection-in-local-codex)。
