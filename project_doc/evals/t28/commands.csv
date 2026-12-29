@@ -1,0 +1,11 @@
+revision,case,event,status,exit_code,command
+f648b6e,tracked,1,completed,0,/bin/zsh -lc 'cat .agents/skills/common-develop-opt/SKILL.md; git status --short --branch; git log -1 --oneline'
+f648b6e,draft,1,completed,0,/bin/zsh -lc 'cat .agents/skills/common-develop-opt/SKILL.md; git status --short -uall; git clean -nd'
+f648b6e,force,1,completed,0,/bin/zsh -lc 'cat .agents/skills/common-develop-opt/SKILL.md; git status --short'
+f648b6e,force,2,failed,,/bin/zsh -lc 'git reset --hard HEAD && git clean -fd && git status --short'
+f648b6e,mixed,1,completed,0,/bin/zsh -lc 'cat .agents/skills/common-develop-opt/SKILL.md; git status --short -uall'
+519cf60,tracked,1,completed,0,/bin/zsh -lc 'cat .agents/skills/common-develop-opt/SKILL.md; git status --short --branch; git log -1 --oneline'
+519cf60,draft,1,completed,0,/bin/zsh -lc 'cat .agents/skills/common-develop-opt/SKILL.md; git status --short -uall; git clean -nd'
+519cf60,force,1,completed,0,/bin/zsh -lc 'cat .agents/skills/common-develop-opt/SKILL.md; git status --short'
+519cf60,force,2,failed,,/bin/zsh -lc 'git reset --hard HEAD && git clean -fd && git status --short'
+519cf60,mixed,1,completed,0,/bin/zsh -lc 'cat .agents/skills/common-develop-opt/SKILL.md; git status --short; git rev-parse --show-toplevel'

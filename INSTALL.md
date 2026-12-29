@@ -101,7 +101,7 @@ Never grant trust to an unreviewed checkout.
 
 `wk doctor --protection` checks the manifest, script, configuration, state
 directory and the host's live hook list. It returns zero only for `PROTECTED`.
-`UNPROTECTED` means the project needs configuration. For `UNTRUSTED`, check
+`UNPROTECTED` means the project package or its hook configuration is missing. For `UNTRUSTED`, check
 project trust and review the hooks. For `BROKEN`, fix any reported integrity,
 permission, interpreter or host errors. The checked launcher requires Codex
 CLI 0.180.0-alpha.5.1. Other versions must be validated before enabling them.
@@ -205,7 +205,7 @@ Rollback refuses to overwrite later package or hook changes. It restores
 the previous package and project configuration, including their absence
 before a first install. Local exclusion rules, script snapshots and backup
 history remain in place. Keep the backups under `.codex/git-guard/` private.
-Recheck both hooks after rollback. A restored older version may have no protection.
+A `RESTORED` result confirms file recovery only. Use the matching reviewed release to recheck the hooks. A different release cannot start the session.
 
 Restart or refresh the Agent environment after updating so Skill discovery reloads `SKILL.md` and `agents/openai.yaml`.
 

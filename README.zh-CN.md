@@ -105,7 +105,7 @@ python3 -I -B .agents/skills/common-develop-opt/scripts/install.py --project . -
 | 检查结果 | 怎么处理 |
 |---|---|
 | `PROTECTED` | 项目钩子已启用并受信任。继续使用受控入口。 |
-| `UNPROTECTED` | 未配置保护。在目标项目执行项目安装。 |
+| `UNPROTECTED` | 缺少项目安装副本或保护配置。仅有旧钩子时也需完成项目安装。 |
 | `UNTRUSTED` | 宿主未确认信任。检查项目是否受信任，再在 `/hooks` 核对两项。 |
 | `BROKEN` | 检查包和脚本是否一致、解释器路径、CLI 版本、配置及状态目录权限。修复后重新检查。 |
 
