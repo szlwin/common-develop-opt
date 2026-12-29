@@ -87,21 +87,29 @@ python3 -I -B "$HOME/.codex/skills/common-develop-opt/hooks/git_guard.py" --prin
 & $Python -I -B "$Skill\hooks\git_guard.py" --print-config
 ```
 
-1. Append the generated entry to the `hooks.PreToolUse` array in the trusted
-   project's `.codex/hooks.json`. If the file does not exist, save the whole
-   output. Preserve existing hooks and keep machine-specific paths out of Git.
-2. Restart Codex CLI and open `/hooks`. Check the source, interpreter and
-   script before trusting the entry. Review it again after updates. To undo
-   the change, disable or remove just this entry and restart Codex.
-3. This affects all matching shell calls in that project, even outside this
-   Skill. Status checks and `git clean -nd` previews still work. Use
-   `git switch` to change branches because `git checkout <name>` can also
-   overwrite a tracked file. Some stash operations, reverse patches and moves
-   to absolute or parent paths are also denied, including legitimate ones.
+1. Run the configuration command from the target project root. It binds
+   the state directory to this project. Use a reviewed, stable copy of the
+   script. Hooks run outside the sandbox. Never trust an unreviewed checkout.
+2. Add the generated `UserPromptSubmit` and `PreToolUse` entries to that
+   project's `.codex/hooks.json`. Preserve unrelated hooks. Replace any
+   earlier Bash-only entry for this script. Keep local configuration,
+   script copies and `.codex/git-guard-state/` out of version control.
+3. Start a new Codex session in the trusted project. Open `/hooks`, verify
+   the interpreter, script, arguments and project source for each entry,
+   then trust each reviewed hook. Check that both are active. To undo,
+   disable or remove just these two entries. Review again after updates.
 
-Keep sandboxing and backups in place. The hook checks command text and can
-miss dynamic commands, scripts, other file tools and external terminals.
-A skipped, failed or timed-out hook may leave commands unprotected.
+The prompt hook rejects recognized cleanup requests before model dispatch,
+even when the Skill was not named. The tool hook blocks destructive Git
+commands and denies later supported tool calls in the same turn after a
+preview or a denial. The local state consists of empty files named by a
+digest of the session and turn IDs. Neither hook logs the prompt. A new
+turn is independent. Run previews directly in your terminal if needed.
+
+Use a host supporting both events and `onFailure: block`. This was verified
+with Codex CLI 0.180.0-alpha.5.1. The hooks can miss unfamiliar phrasing,
+scripts and already running commands. A disabled or untrusted hook offers
+no protection. Keep sandboxing and backups in place.
 See [Codex hooks](https://learn.chatgpt.com/docs/hooks) for trust and scope.
 
 ## Check setup from a project directory

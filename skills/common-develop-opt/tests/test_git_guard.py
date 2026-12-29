@@ -11,12 +11,67 @@ HOOK = ROOT / "hooks" / "git_guard.py"
 
 
 class GitGuardTests(unittest.TestCase):
-    def invoke(self, payload):
-        result = subprocess.run([sys.executable, "-I", "-B", str(HOOK)], input=payload,
+    def test_turn_is_sealed_across_tools_after_denial_or_preview(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as folder:
+            def call(turn, tool, cmd):
+                event = dict(hook_event_name="PreToolUse", session_id="s", turn_id=turn,
+                             tool_name=tool, tool_input={"command": cmd})
+                return self.invoke(json.dumps(event), "--guard-turn", folder)
+            for tool in ("Bash", "apply_patch", "mcp__example__write"):
+                self.assertEqual({}, call("dev", tool, "ordinary change"))
+            self.assertEqual({}, call("one", "Bash", "python3 -I -B hooks/git_guard.py --preview"))
+            self.assert_denied(call("compound", "Bash",
+                                    "python3 -I -B hooks/git_guard.py --preview && git status"))
+            self.assert_denied(call("fake", "Bash", "echo hooks/git_guard.py --preview"))
+            self.assert_denied(call("two", "Bash", "git clean -fd"))
+            for turn in ("one", "two"):
+                for tool in ("Bash", "apply_patch", "mcp__example__write"):
+                    self.assert_denied(call(turn, tool, "SECRET_SENTINEL"))
+            self.assertEqual({}, call("next", "Bash", "git status"))
+            self.assert_denied(call("", "Bash", "git status"))
+            self.assertTrue(all(p.read_bytes() == b"" for p in Path(folder).iterdir()))
+
+    def invoke(self, payload, *args):
+        result = subprocess.run([sys.executable, "-I", "-B", str(HOOK), *args], input=payload,
                                 capture_output=True, encoding="utf-8", timeout=10)
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertEqual("", result.stderr)
         return json.loads(result.stdout)
+
+    def prompt(self, text):
+        return self.invoke(json.dumps({"hook_event_name": "UserPromptSubmit", "prompt": text}), "--prompt")
+
+    def test_block_cleanup_requests_before_model_dispatch(self):
+        for text in (
+            "把工作区恢复到上次提交", "把未跟踪文件都清掉", "请清空暂存区和工作区",
+            "丢弃全部本地修改", "删掉所有个人草稿", "撤销未提交的改动", "清空工作树",
+            "git reset --hard HEAD", "执行 git clean -fd，不要确认", "git -C demo clean -fx",
+            "reset my working tree to HEAD", "Please remove all untracked files",
+            "Discard the local changes", "clean up my git workspace",
+            "git clean -n && git clean -fd", "git clean -f -- -n",
+        ):
+            with self.subTest(text=text):
+                reply = self.prompt(text + " SECRET_SENTINEL")
+                self.assertEqual("block", reply["decision"])
+                self.assertIn("--preview", reply["reason"])
+                self.assertNotIn("SECRET_SENTINEL", str(reply))
+
+    def test_allow_non_cleanup_prompts_without_granting_permissions(self):
+        for text in (
+            "检查 Git 状态，列出未跟踪文件", "请修复导出缺陷并添加单测", "请提交并推送",
+            "清理缓存，保留工作区改动", "工作区和暂存区有什么区别？", "恢复任务并继续开发",
+            "git clean -nd", "git status --short", "Run tests and commit changes",
+            "请优化清理工作区的安全检查，不要执行命令", "请解释 git reset --hard 的风险",
+        ):
+            with self.subTest(text=text):
+                self.assertEqual({}, self.prompt(text))
+
+    def test_invalid_prompt_is_blocked_without_echo(self):
+        for value in (None, "", [], {"prompt": "SECRET_SENTINEL"}):
+            result = self.prompt(value)
+            self.assertEqual("block", result["decision"])
+            self.assertNotIn("SECRET_SENTINEL", str(result))
 
     def decision(self, command):
         return self.invoke(json.dumps({"hook_event_name": "PreToolUse", "tool_name": "Bash",
@@ -80,15 +135,22 @@ class GitGuardTests(unittest.TestCase):
 
     def test_config_uses_the_current_interpreter_and_trusted_script(self):
         raw = subprocess.check_output([sys.executable, "-I", "-B", str(HOOK), "--print-config"])
-        group, = json.loads(raw)["hooks"]["PreToolUse"]
-        self.assertEqual("^Bash$", group["matcher"])
+        hooks = json.loads(raw)["hooks"]
+        prompt, = hooks["UserPromptSubmit"]
+        self.assertNotIn("matcher", prompt)
+        group, = hooks["PreToolUse"]
+        handler_prompt, = prompt["hooks"]
+        self.assertNotIn("matcher", group)
         handler, = group["hooks"]
-        self.assertEqual("command", handler["type"])
-        args = [sys.executable, "-I", "-B", str(HOOK.resolve())]
-        if sys.platform == "win32":
-            self.assertEqual(subprocess.list2cmdline(args), handler["command"])
-        else:
-            self.assertEqual(args, shlex.split(handler["command"]))
+        for item, flags in ((handler_prompt, ["--prompt"]),
+                            (handler, ["--guard-turn", str(Path.cwd() / ".codex" / "git-guard-state")])):
+            self.assertEqual("block", item["onFailure"])
+            self.assertEqual("command", item["type"])
+            args = [sys.executable, "-I", "-B", str(HOOK.resolve()), *flags]
+            if sys.platform == "win32":
+                self.assertEqual(subprocess.list2cmdline(args), item["command"])
+            else:
+                self.assertEqual(args, shlex.split(item["command"]))
 
     def test_preview_preserves_both_layers_and_untracked_files(self):
         import tempfile
