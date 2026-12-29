@@ -190,6 +190,72 @@ class ProtectionTests(unittest.TestCase):
             self.assertEqual(2, result.returncode)
         self.assertEqual([], list(self.root.iterdir()))
 
+    def test_failed_config_write_preserves_concurrent_edit(self):
+        self.config.parent.mkdir()
+        self.config.write_bytes(b'{"hooks":{}}')
+        concurrent = b'{"hooks":{"Stop":[]}}'
+
+        original = setup.write_config
+
+        def fail(path, raw, **kwargs):
+            if raw == b'{"hooks":{}}':
+                return original(path, raw, **kwargs)
+            path.write_bytes(concurrent)
+            raise PermissionError("concurrent edit")
+
+        with patch.object(setup, "write_config", side_effect=fail):
+            with self.assertRaises(PermissionError):
+                self.install()
+        self.assertEqual(concurrent, self.config.read_bytes())
+        self.assertFalse(self.target.exists())
+
+    def test_missing_installation_cannot_use_residual_trust(self):
+        self.install()
+        self.target.rename(self.home / "previous")
+        self.assertEqual("UNPROTECTED", self.status())
+        with patch.object(subprocess, "call") as start:
+            for write in (False, True):
+                with self.assertRaises(ValueError):
+                    guard.launch(self.root, write=write)
+            start.assert_not_called()
+
+    def test_rollback_protects_user_backup_files(self):
+        token = self.install()
+        draft = self.target / "draft.bak"
+        draft.write_bytes(b"keep")
+        with self.assertRaises(ValueError):
+            self.install(rollback=token)
+        self.assertEqual(b"keep", draft.read_bytes())
+
+    def test_detects_package_changes_during_host_query(self):
+        self.install()
+        original = guard.definitions
+
+        def query(cli, root):
+            expected = original(root)
+            (self.target / "SKILL.md").write_bytes(b"changed")
+            return [dict(eventName=e[0].lower() + e[1:], source="project",
+                         sourcePath=str(self.config), enabled=True, trustStatus="trusted",
+                         handlerType="command", timeoutSec=10, **{"async": False},
+                         command=g[0]["hooks"][0]["command"]) for e, g in expected.items()]
+
+        with patch.object(guard, "host", return_value="codex"), patch.object(guard, "query", query):
+            self.assertEqual("BROKEN", guard.inspect(self.root)["status"])
+
+    def test_rollback_cannot_reactivate_missing_or_changed_snapshot(self):
+        undo = self.install(rollback=self.install())
+        snapshot, = self.config.parent.glob("git-guard/*/hooks/git_guard.py")
+        snapshot.rename(self.home / "saved")
+        with self.assertRaises((OSError, ValueError)):
+            self.install(rollback=undo)
+        self.assertFalse(self.config.exists())
+        snapshot.write_bytes(b"edited")
+        snapshot.chmod(0o400)
+        with self.assertRaises(ValueError):
+            self.install(rollback=undo)
+        self.assertFalse(self.config.exists())
+        self.assertFalse(self.target.exists())
+
     def test_launch_refuses_unverified_sessions_and_pins_policy(self):
         with patch.object(guard, "inspect") as probe, patch.object(subprocess, "call", return_value=0) as start:
             for status in ("BROKEN", "UNPROTECTED", "UNTRUSTED"):

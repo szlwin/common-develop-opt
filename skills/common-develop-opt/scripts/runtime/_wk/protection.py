@@ -30,7 +30,7 @@ def digest(raw):
     return hashlib.sha256(raw).hexdigest() if raw is not None else None
 
 
-def inventory(tree):
+def inventory(tree, *, complete=False):
     entries = {}
     for path in tree.rglob("*"):
         relative = path.relative_to(tree)
@@ -39,7 +39,8 @@ def inventory(tree):
             continue
         if not stat.S_ISREG(info.st_mode):
             raise ValueError(f"安装目录存在链接或特殊文件 {relative}")
-        if not is_transient_file(relative):
+        # A user's .bak or .tmp file must not disappear during rollback.
+        if complete or not is_transient_file(relative):
             entries["./" + relative.as_posix()] = digest(path.read_bytes())
     return entries
 
@@ -53,12 +54,12 @@ def verify(tree):
     return entries
 
 
-def identity(tree):
+def identity(tree, *, complete=True):
     if tree is None or not tree.exists():
         return None
     if not tree.is_dir():
         raise ValueError("安装目标不是目录")
-    return digest(json.dumps(inventory(tree), sort_keys=True).encode())
+    return digest(json.dumps(inventory(tree, complete=complete), sort_keys=True).encode())
 
 
 def local(root: Path, relative: str) -> Path:
@@ -211,9 +212,11 @@ def inspect(project: Path) -> dict:
         result["projectRoot"] = str(root)
         package = verify(ROOT)
         installed = local(root, ".agents/skills/common-develop-opt")
-        if installed.exists() and installed != ROOT:
-            if verify(installed) != package:
-                raise ValueError("项目安装版本与当前检查工具不一致")
+        if not installed.is_dir():
+            result.update(status="UNPROTECTED", message="缺少项目安装副本，已有钩子不能替代项目安装")
+            return result
+        if installed != ROOT and verify(installed) != package:
+            raise ValueError("项目安装版本与当前检查工具不一致")
         passed("manifest")
         config = local(root, ".codex/hooks.json")
         if config.exists() and not config.is_file():
@@ -256,8 +259,9 @@ def inspect(project: Path) -> dict:
                     or rows[0].get("handlerType") != "command" or rows[0].get("timeoutSec") != 10):
                 raise ValueError(f"宿主中的 {event} 已禁用或配置不符")
             passed(name + ".trusted")
-        if config.read_bytes() != raw or definitions(root) != expected:
-            raise ValueError("检查期间配置已变化")
+        if (local(root, ".codex/hooks.json").read_bytes() != raw or definitions(root) != expected
+                or verify(local(root, ".agents/skills/common-develop-opt")) != package):
+            raise ValueError("检查期间安装或配置已变化")
         result.update(status="PROTECTED", cli=cli, message="项目两项钩子已受信任并启用")
     except (OSError, ValueError, KeyError, TypeError, AttributeError, RuntimeError,
             subprocess.SubprocessError) as error:

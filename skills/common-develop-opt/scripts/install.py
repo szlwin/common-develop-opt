@@ -39,6 +39,8 @@ def main(argv=None):
         else:
             report = protection.inspect(root)
             print(report["status"], report["message"])
+            if report["status"] == "BROKEN":
+                return 2
             if report["status"] != "PROTECTED" and not args.rollback:
                 if report["status"] == "UNTRUSTED":
                     print("请在新会话通过 /hooks 核对并信任两项项目钩子，再运行 wk doctor --protection。")

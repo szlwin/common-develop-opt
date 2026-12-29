@@ -38,14 +38,20 @@ def read_config(path):
     return path.read_bytes()
 
 
-def write_config(path, raw):
+def write_config(path, raw, *, expected):
+    def check():
+        if read_config(local(path.parent.parent, ".codex/hooks.json")) != expected:
+            raise ValueError("钩子配置被其他进程改动，保留现有内容")
+
     if raw is None:
+        check()
         path.unlink()
         return
     with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as stream:
         temp = Path(stream.name)
         stream.write(raw)
     try:
+        check()
         os.replace(temp, path)
     finally:
         temp.unlink(missing_ok=True)
@@ -131,6 +137,32 @@ def exclusive(storage):
         lock.rmdir()
 
 
+def snapshot_digests(storage, raw):
+    """Pin the managed files referenced by the saved configuration, not just its text."""
+    if raw is None:
+        return {}
+    groups = protection.decode(raw)["hooks"]
+    result = {}
+    for event in protection.EVENTS:
+        for group in groups.get(event, []):
+            for handler in group["hooks"]:
+                command = str(handler.get("command", ""))
+                if "git_guard.py" not in command:
+                    continue
+                match = re.search(r"[\\/]git-guard[\\/]([0-9a-f]{16})[\\/]hooks[\\/]git_guard\.py", command)
+                if not match:
+                    raise ValueError("无法确认备份中的受管脚本路径")
+                key = match.group(1)
+                script = local(storage.parents[2], f".codex/git-guard/{key}/hooks/git_guard.py")
+                info = script.stat()
+                if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_mode & 0o222:
+                    raise ValueError("备份引用的受管脚本不再是独立只读文件")
+                result[key] = digest(script.read_bytes())
+                if not result[key].startswith(key):
+                    raise ValueError("备份引用的受管脚本已变化")
+    return result
+
+
 def restore_source(storage, token, target, current, before):
     if not re.fullmatch("[0-9a-f]{32}", token):
         raise ValueError("回滚编号无效")
@@ -143,6 +175,8 @@ def restore_source(storage, token, target, current, before):
     saved = read_config(local(backup, "hooks.previous"))
     if record["previous"] != identity(package) or record["original"] != digest(saved):
         raise ValueError("备份内容与记录不一致")
+    if record.get("snapshots", {}) != snapshot_digests(storage, saved):
+        raise ValueError("无法确认旧钩子副本，拒绝恢复")
     return package if package.exists() else None, saved
 
 
@@ -160,16 +194,18 @@ def replace(target, config, before, after, storage, source, current):
                 path = staged / name
                 path.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(source / name, path)
-            verify(staged)
+            if verify(staged) != verify(ROOT):
+                raise ValueError("安装副本与来源不一致")
         else:
             shutil.copytree(source, staged)
-        if identity(staged) != identity(source):
+        if source != ROOT and identity(staged) != identity(source):
             raise ValueError("安装副本验证失败")
     receipt = dict(target=str(target), installed=identity(staged), configured=digest(after),
-                   previous=current, original=digest(before))
+                   previous=current, original=digest(before), snapshots=snapshot_digests(storage, before))
     target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     if identity(target) != current or read_config(config) != before:
         raise ValueError("安装期间目标已变化")
+    updated = False
     previous = backup / "package"
     if current is not None:
         target.rename(previous)
@@ -177,15 +213,16 @@ def replace(target, config, before, after, storage, source, current):
         if source is not None:
             staged.rename(target)
         if config is not None and before != after:
-            write_config(config, after)
+            write_config(config, after, expected=before)
+            updated = True
         (backup / "receipt").write_text(json.dumps(receipt), encoding="utf-8")
     except BaseException:
         if source is not None and not staged.exists():
             target.rename(staged)
         if previous.exists():
             previous.rename(target)
-        if config is not None and read_config(config) != before:
-            write_config(config, before)
+        if updated and read_config(config) == after:
+            write_config(config, before, expected=after)
         raise
     return token
 
@@ -210,6 +247,6 @@ def install(project: Path, *, globally=False, rollback=None):
             after = None if globally else prepare_hooks(root, before)
             if not globally:
                 exclude_private_files(root)
-            if before == after and current == identity(source):
+            if before == after and current == identity(source, complete=False):
                 return None
         return replace(target, config, before, after, storage, source, current)
