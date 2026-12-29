@@ -2,12 +2,12 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import io
 import json
 import os
 from pathlib import Path
 import re
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -92,10 +92,19 @@ def exercise(root, cli):
     run("undo-first", project + ["--rollback", initial], 0, "RESTORED")
     require(not config.exists() and not target.exists(), "rollback of fresh install")
 
-    archive = subprocess.check_output(["git", "archive", "--format=zip", PREVIOUS], cwd=ROOT)
+    # Archiving the package subtree omits the repository's .gitattributes.
+    # Preserve the release blobs even with core.autocrlf=true on Windows.
+    archive = subprocess.check_output(["git", "-c", "core.autocrlf=false", "-c", "core.eol=lf",
+                                       "archive", "--format=zip", PREVIOUS], cwd=ROOT)
     with zipfile.ZipFile(io.BytesIO(archive)) as old:
         old.extractall(target)
     old_files = files(target)
+    manifest = old_files[Path("FILE_MANIFEST.sha256")]
+    require(hashlib.sha256(manifest).hexdigest() ==
+            "5b2974ad24cde760eeac8aa1b8d70f4e76df1a46a3ac8d2e6129d4c79e216cfe", "v0.6.3 manifest")
+    for row in manifest.decode().splitlines():
+        checksum, name = row.split("  ", 1)
+        require(hashlib.sha256(old_files[Path(name)]).hexdigest() == checksum, "v0.6.3 bytes " + name)
     previous_config = b'{"hooks":{"Stop":[]}}'
     config.write_bytes(previous_config)
     upgrade = token(run("upgrade-v0.6.3", project, 2, "UNTRUSTED"))
