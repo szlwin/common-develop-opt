@@ -107,6 +107,10 @@ Git commands and agent-run previews, then revokes the permit for the rest
 of the turn. Neither hook logs the prompt. Run previews directly in your
 terminal. Each new turn requires its own permit.
 
+End the session on hook or storage errors. If the host cannot persist a
+revocation, only the current invocation is guaranteed to be denied. Check
+both hooks again after recovery.
+
 Use a host supporting both events and `onFailure: block`. This was verified
 with Codex CLI 0.180.0-alpha.5.1. The hooks can miss unfamiliar phrasing,
 scripts and already running commands. A disabled or untrusted hook offers

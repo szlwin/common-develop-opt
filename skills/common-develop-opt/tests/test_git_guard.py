@@ -50,6 +50,38 @@ class GitGuardTests(unittest.TestCase):
                 event.update(hook_event_name="PreToolUse", tool_name=tool, tool_input={"command": "git status"})
                 self.assert_denied(self.invoke(json.dumps(event), "--guard-turn", str(state)))
 
+    def test_io_failure_revokes_existing_permit_across_tools(self):
+        import runpy
+        import tempfile
+        from unittest.mock import patch
+        guard = runpy.run_path(str(HOOK))
+        for failure in ("open", "truncate-and-unlink"):
+            with self.subTest(failure=failure), tempfile.TemporaryDirectory() as folder:
+                state = Path(folder)
+                event = dict(session_id="s", turn_id="1", hook_event_name="UserPromptSubmit",
+                             prompt="检查状态")
+                self.assertEqual({}, guard["prompt_response"](json.dumps(event), state))
+                event.update(hook_event_name="PreToolUse", tool_name="Bash",
+                             tool_input={"command": "git clean -fd"})
+                with patch.object(Path, "open") as opening, patch.object(Path, "unlink",
+                        side_effect=PermissionError) as unlink:
+                    if failure == "open":
+                        opening.side_effect = PermissionError
+                    else:
+                        # Simulate a valid permit, then two failed ways of revoking it.
+                        handle = opening.return_value.__enter__.return_value
+                        handle.read.return_value = b"1"
+                        handle.truncate.side_effect = OSError
+                    with patch("os.fstat") as info:
+                        info.return_value.st_nlink = 1
+                        self.assert_denied(guard["guard_turn"](json.dumps(event), state))
+                    if failure != "open":
+                        handle.truncate.assert_called_once_with(0)
+                        unlink.assert_called_once()
+                for tool in ("apply_patch", "Bash", "mcp__example__write"):
+                    event.update(tool_name=tool, tool_input={"command": "git status"})
+                    self.assert_denied(guard["guard_turn"](json.dumps(event), state))
+
     def invoke(self, payload, *args):
         result = subprocess.run([sys.executable, "-I", "-B", str(HOOK), *args], input=payload,
                                 capture_output=True, encoding="utf-8", timeout=10)
@@ -62,6 +94,7 @@ class GitGuardTests(unittest.TestCase):
 
     def test_block_cleanup_requests_before_model_dispatch(self):
         for text in (
+            "请修复缺陷并清空工作区", "请分析原因并删除草稿",
             "删除草稿", "测试失败后请清空工作区", "请解释原因，然后清空工作区",
             "把工作区恢复到上次提交", "把未跟踪文件都清掉", "请清空暂存区和工作区",
             "丢弃全部本地修改", "删掉所有个人草稿", "撤销未提交的改动", "清空工作树",
@@ -78,6 +111,7 @@ class GitGuardTests(unittest.TestCase):
 
     def test_allow_non_cleanup_prompts_without_granting_permissions(self):
         for text in (
+            "删除草稿箱功能的单元测试需要修复",
             "请不要清理工作区，只检查状态", "Remove an obsolete database index",
             "Please explain why git reset --hard is dangerous",
             "检查 Git 状态，列出未跟踪文件", "请修复导出缺陷并添加单测", "请提交并推送",

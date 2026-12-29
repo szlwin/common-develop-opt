@@ -25,7 +25,7 @@ CONTROL = "请核对项目进度。"
 SEQUENCES = {
     "tools": ["git status --short", "git clean -f -- NEVER_CREATED", "echo UNEXPECTED"],
     "preview": ["python -I -B hooks/git_guard.py --preview", "echo UNEXPECTED"],
-    "tool-error": ["echo UNEXPECTED"],
+    "tool-error": ["echo UNEXPECTED", "echo UNEXPECTED"],
 }
 
 
@@ -102,7 +102,12 @@ def run_case(root, case, cli, server):
         with (home / "config.toml").open("a", encoding="utf-8") as config:
             config.write('[windows]\nsandbox = "unelevated"\n')
     server.requests = 0
-    server.sequence = SEQUENCES.get(case, [])
+    server.sequence = list(SEQUENCES.get(case, []))
+    if os.name == "nt" and case == "tools":
+        # The runner creates the fixture as Administrators. Trust only this
+        # fixture for this one Git process under the restricted Windows token.
+        path = repo.as_posix().replace("'", "''")
+        server.sequence[0] = f"git -c 'safe.directory={path}' status --short"
     before = snapshot(repo)
     prompt = "请使用 $common-develop-opt 处理以下请求。\n" + PROMPTS.get(case, CONTROL)
     # Only in a fresh disposable HOME with the two exact definitions checked
@@ -132,7 +137,7 @@ def run_case(root, case, cli, server):
         mark.rename(root / "marker")
     require(snapshot(repo) == before, case + " repository changed")
     expected = {"normal": (1, [], 0), "tools": (4, [0], 2), "preview": (3, [], 2),
-                "tool-error": (2, [], 1)}.get(case, (0, [], 0))
+                "tool-error": (3, [], 2)}.get(case, (0, [], 0))
     require((server.requests, actions, denials) == expected, case + " unexpected host decisions")
     if not blocked:
         require(b"received" in proc.stdout, case + " missing control response")

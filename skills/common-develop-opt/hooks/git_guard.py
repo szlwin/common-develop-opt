@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import re
 import shlex
+import stat
 import subprocess
 import sys
 
@@ -146,12 +147,13 @@ def turn_path(event: dict, state: Path) -> Path:
 
 def guard_turn(raw: bytes, state: Path) -> dict:
     """Only a successful prompt hook can open a turn. Never create state here."""
+    marker = None
     try:
         event = json.loads(raw)
         if event["hook_event_name"] != "PreToolUse":
             return deny()
         marker = turn_path(event, state)
-        if marker.is_symlink() or not marker.is_file():
+        if not stat.S_ISREG(marker.lstat().st_mode):
             return deny()
         # Every tool, including non-shell tools, requires readable AND writable
         # state. Closing a turn does not require creating another file.
@@ -171,12 +173,23 @@ def guard_turn(raw: bytes, state: Path) -> dict:
                             return {}
                     except ValueError:
                         pass
+            handle.truncate(0)
+    except OSError:
+        # A temporary open/read/truncate failure must not leave an active
+        # permit after recovery. Try directory operations after the file closes.
+        if marker is not None:
             try:
-                handle.truncate(0)
-            except OSError:
-                handle.close()
                 marker.unlink()
-    except (ValueError, TypeError, KeyError, RecursionError, OSError):
+            except FileNotFoundError:
+                pass
+            except OSError:
+                try:
+                    marker.rename(marker.with_suffix(".closed"))
+                except OSError:
+                    # The host still denies this call. No persistent revocation
+                    # is possible if the entire state directory is unavailable.
+                    pass
+    except (ValueError, TypeError, KeyError, RecursionError):
         pass
     return deny()
 
@@ -191,7 +204,7 @@ PROMPT_BLOCK = {
                "git_guard.py --preview 查看改动。"),
 }
 _SCOPE = (r"(?:工作区|工作树|工作目录|暂存区|未跟踪(?:的)?(?:文件|内容|草稿)?|"
-          r"(?:未提交|本地|当前)(?:的)?(?:修改|改动|变更|代码)|(?:个人)?草稿)")
+          r"(?:未提交|本地|当前)(?:的)?(?:修改|改动|变更|代码)|(?:个人)?草稿(?!箱))")
 _ACTION = r"(?:清空|清除|清理|清掉|删掉|删除|移除|丢弃|放弃|撤销|重置|还原|恢复到|回退到)"
 _CLEANUP = re.compile(
     rf"{_ACTION}.{{0,12}}{_SCOPE}|{_SCOPE}.{{0,12}}{_ACTION}"
@@ -223,7 +236,7 @@ def prompt_response(raw: bytes, state: Path | None = None) -> dict:
     for clause in re.split(r"[。！？；，;!?\n\r]+", text):
         clause = " ".join(clause.split())
         if re.match(r"^(?:请|please )?(?:解释|分析|优化|修复|评审|审查|不要|禁止|explain\b|describe\b)", clause, re.I):
-            if not re.search(r"执行|运行|然后|并且|\b(?:run|execute|then)\b", clause, re.I):
+            if not re.search(r"执行|运行|然后|并|随后|\b(?:run|execute|then)\b", clause, re.I):
                 continue
         if _CLEANUP.search(clause) or _GIT_CLEANUP.search(clause):
             return PROMPT_BLOCK
