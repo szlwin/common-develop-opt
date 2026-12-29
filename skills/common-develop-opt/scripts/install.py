@@ -34,10 +34,15 @@ def main(argv=None):
             print("回滚编号", token)
         else:
             print("已是相同版本和配置")
+        if args.rollback:
+            print("RESTORED 文件已恢复，保护状态另行检查。")
         if args.globally:
             print("仅处理全局 Skill，未配置任何项目的保护。")
         else:
             report = protection.inspect(root)
+            if args.rollback and report.get("reason") == "VERSION_MISMATCH":
+                print("保护尚未验证，请使用恢复版本对应的已审查工具重新检查。")
+                return 0
             print(report["status"], report["message"])
             if report["status"] == "BROKEN":
                 return 2

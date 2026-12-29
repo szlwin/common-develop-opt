@@ -40,6 +40,9 @@ def inventory(tree, *, complete=False):
         if not stat.S_ISREG(info.st_mode):
             raise ValueError(f"安装目录存在链接或特殊文件 {relative}")
         # A user's .bak or .tmp file must not disappear during rollback.
+        if complete and relative.parent.name == "__pycache__" and re.fullmatch(
+                r".+\.(?:cpython|pypy)-[0-9]+(?:\.opt-[0-9]+)?\.pyc", relative.name):
+            continue
         if complete or not is_transient_file(relative):
             entries["./" + relative.as_posix()] = digest(path.read_bytes())
     return entries
@@ -216,7 +219,8 @@ def inspect(project: Path) -> dict:
             result.update(status="UNPROTECTED", message="缺少项目安装副本，已有钩子不能替代项目安装")
             return result
         if installed != ROOT and verify(installed) != package:
-            raise ValueError("项目安装版本与当前检查工具不一致")
+            result.update(reason="VERSION_MISMATCH", message="项目包清单有效，版本与当前检查工具不同")
+            return result
         passed("manifest")
         config = local(root, ".codex/hooks.json")
         if config.exists() and not config.is_file():

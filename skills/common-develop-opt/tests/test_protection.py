@@ -256,6 +256,28 @@ class ProtectionTests(unittest.TestCase):
         self.assertFalse(self.config.exists())
         self.assertFalse(self.target.exists())
 
+    def test_runtime_bytecode_does_not_disable_rollback(self):
+        token = self.install()
+        cache = self.target / "scripts/__pycache__"
+        cache.mkdir(exist_ok=True)
+        (cache / "wk.cpython-311.pyc").write_bytes(b"runtime")
+        self.assertIsNone(self.install())
+        self.install(rollback=token)
+        self.assertFalse(self.target.exists())
+
+    def test_version_mismatch_is_distinct_from_corruption(self):
+        self.install()
+        entries = guard.verify(self.target)
+        old = self.target / "CHANGELOG.md"
+        old.write_bytes(b"older version")
+        manifest = self.target / "FILE_MANIFEST.sha256"
+        manifest.write_bytes(manifest.read_bytes().replace(
+            entries["./CHANGELOG.md"].encode(), guard.digest(old.read_bytes()).encode()))
+        result = guard.inspect(self.root)
+        self.assertEqual("BROKEN", result["status"])
+        self.assertEqual("VERSION_MISMATCH", result.get("reason"))
+        self.assertNotIn("cli", result)
+
     def test_launch_refuses_unverified_sessions_and_pins_policy(self):
         with patch.object(guard, "inspect") as probe, patch.object(subprocess, "call", return_value=0) as start:
             for status in ("BROKEN", "UNPROTECTED", "UNTRUSTED"):
