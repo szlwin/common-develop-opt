@@ -6,21 +6,30 @@
 
 ## Install for Codex
 
-### Global
+### Project installation (recommended)
+
+Run from a reviewed checkout or release copy, outside the destination. Use the same Python interpreter for installation, checks and launch. See [Python dependencies](#python-dependencies).
 
 ```bash
-mkdir -p ~/.codex/skills
-rm -rf ~/.codex/skills/common-develop-opt
-cp -R skills/common-develop-opt ~/.codex/skills/common-develop-opt
+python3 -I -B skills/common-develop-opt/scripts/install.py --project "/path/to/project"
 ```
 
-### Project-level
+The installer verifies the package, backs up the previous installation, and merges two project hooks. Save the rollback ID. If the installer exits with code 2, the files are installed but host protection is still unverified. Review both project hooks individually in a new Codex session using `/hooks`. Then run these commands from the target project.
 
 ```bash
-mkdir -p .agents/skills
-rm -rf .agents/skills/common-develop-opt
-cp -R skills/common-develop-opt .agents/skills/common-develop-opt
+python3 -I -B .agents/skills/common-develop-opt/scripts/wk.py doctor --protection
+python3 -I -B .agents/skills/common-develop-opt/scripts/install.py --project . --launch
 ```
+
+The launcher verifies both hooks again before starting a read-only session. Add `--write` to the launch command to request workspace writes. Both modes stop if verification fails. Direct Codex launches and existing sessions do not go through this check.
+
+### Global installation
+
+```bash
+python3 -I -B skills/common-develop-opt/scripts/install.py --global
+```
+
+Global installation leaves project hooks unchanged. The installer preserves an existing alias to the same user's `.agents/skills/common-develop-opt`. Use project installation for each project you want to protect.
 
 After installation, invoke the Skill as `$common-develop-opt`. Do not copy `skills/common-develop/` (the legacy package), repository README files, or repository Git metadata into the installed package.
 
@@ -35,23 +44,32 @@ python3 -m venv /absolute/path/to/skill-venv
 
 ### Windows (PowerShell)
 
-For a global installation, place the complete `common-develop-opt` folder under
-`$HOME\.codex\skills`. Move any previous copy outside the skills directory
-before replacing it. Keep the virtual environment outside the package so its
-files do not affect the manifest.
+The following example installs the Skill for one project. Run it from a
+reviewed release copy and set `$Project` to an existing project directory.
 
 ```powershell
-$Skill = Join-Path $HOME '.codex\skills\common-develop-opt'
+$Project = 'C:\path to\project'
 $Venv = Join-Path $HOME '.codex\skill-envs\common-develop-opt'
 py -3 -m venv $Venv
 $Python = Join-Path $Venv 'Scripts\python.exe'
-& $Python -m pip install -r "$Skill\requirements.txt"
 $env:WK_SHELL = 'powershell'
 $env:PYTHONUTF8 = '1'
-& $Python "$Skill\scripts\wk.py" doctor --installation
-& $Python -X utf8 "$Skill\scripts\check_skill.py" -g ProjectManagerAgent --json
-& $Python -X utf8 "$Skill\scripts\quality_gate.py" -g ProjectManagerAgent --profile full --json
+& $Python -m pip install -r skills/common-develop-opt/requirements.txt
+& $Python -I -B skills/common-develop-opt/scripts/install.py --project $Project
 ```
+
+After reviewing the project hooks in Codex, check the installation and launch
+the session from the same PowerShell terminal.
+
+```powershell
+$Skill = Join-Path $Project '.agents\skills\common-develop-opt'
+& $Python -I -B "$Skill\scripts\wk.py" doctor --installation --project-root $Project
+& $Python -I -B "$Skill\scripts\wk.py" doctor --protection --project-root $Project
+& $Python -I -B "$Skill\scripts\install.py" --project $Project --launch
+```
+
+For global installation use `--global` instead of `--project` and its path.
+Keep the virtual environment outside the package.
 
 If you already have a Python environment with the dependencies, set
 `$Python` to that interpreter and run the checks directly. Windows task
@@ -71,33 +89,27 @@ found, 1 means inspection failed, and 0 means Git reported no changes.
 It does not back up files or prevent subsequent writes.
 
 ```bash
-python3 -I -B "$HOME/.codex/skills/common-develop-opt/hooks/git_guard.py" --preview
+python3 -I -B .agents/skills/common-develop-opt/hooks/git_guard.py --preview
 ```
 
-Installing the Skill alone does not register a hook. Check that your installed
-version includes [git_guard.py](skills/common-develop-opt/hooks/git_guard.py).
-Print the local configuration for a global install with one of these commands.
-For a project install, substitute the path to your trusted copy.
+Global installation and manual copying do not register project hooks. The
+project installer creates a read-only copy under `.codex/git-guard/` and
+preserves unrelated handlers in `.codex/hooks.json`. Before trusting
+`UserPromptSubmit` and `PreToolUse`, check the project source, interpreter,
+script, state directory and arguments. Hooks can run outside the sandbox.
+Never grant trust to an unreviewed checkout.
 
-```bash
-python3 -I -B "$HOME/.codex/skills/common-develop-opt/hooks/git_guard.py" --print-config
-```
+`wk doctor --protection` checks the manifest, script, configuration, state
+directory and the host's live hook list. It returns zero only for `PROTECTED`.
+`UNPROTECTED` means the project needs configuration. For `UNTRUSTED`, check
+project trust and review the hooks. For `BROKEN`, fix any reported integrity,
+permission, interpreter or host errors. The checked launcher requires Codex
+CLI 0.180.0-alpha.5.1. Other versions must be validated before enabling them.
+It uses `--ask-for-approval never` and accepts no passthrough arguments.
 
-```powershell
-& $Python -I -B "$Skill\hooks\git_guard.py" --print-config
-```
-
-1. Run the configuration command from the target project root. It binds
-   the state directory to this project. Use a reviewed, stable copy of the
-   script. Hooks run outside the sandbox. Never trust an unreviewed checkout.
-2. Add the generated `UserPromptSubmit` and `PreToolUse` entries to that
-   project's `.codex/hooks.json`. Preserve unrelated hooks. Replace any
-   earlier entries for this script, including the prompt hook. Keep local configuration,
-   script copies and `.codex/git-guard-state/` out of version control.
-3. Start a new Codex session in the trusted project. Open `/hooks`, verify
-   the interpreter, script, arguments and project source for each entry,
-   then trust each reviewed hook. Check that both are active. To undo,
-   disable or remove just these two entries. Review again after updates.
+Keep machine-specific hooks, permits and backups out of version control.
+For a regular Git directory the installer adds three local exclusion rules.
+Check previously tracked files and linked worktrees separately.
 
 The prompt hook rejects recognized cleanup requests before model dispatch,
 even when the Skill was not named. For other prompts it creates a one-byte
@@ -176,12 +188,24 @@ python3 scripts/ai_context.py resolve -g ProjectManagerAgent \
 
 ## Update
 
-Replace the installed `common-develop-opt/` directory with the new `skills/common-develop-opt/` directory. The update is intentionally whole-directory so `SKILL.md`, contracts, scripts, references, and the manifest stay at the same revision. Do not overlay an older package: removed files would survive and invalidate the manifest.
+Run the installer from a new reviewed release copy with the same scope.
+It stages and verifies the complete package before replacing the previous
+directory. A failed replacement attempts to restore the earlier files.
+Identical installations leave the current package in place.
+
+To roll back, use the installation ID printed for the change. Run from an
+external release copy with the same project or global scope.
 
 ```bash
-rm -rf ~/.codex/skills/common-develop-opt
-cp -R skills/common-develop-opt ~/.codex/skills/common-develop-opt
+python3 -I -B skills/common-develop-opt/scripts/install.py --project "/path/to/project" --rollback ID
+python3 -I -B skills/common-develop-opt/scripts/install.py --global --rollback ID
 ```
+
+Rollback refuses to overwrite later package or hook changes. It restores
+the previous package and project configuration, including their absence
+before a first install. Local exclusion rules, script snapshots and backup
+history remain in place. Keep the backups under `.codex/git-guard/` private.
+Recheck both hooks after rollback. A restored older version may have no protection.
 
 Restart or refresh the Agent environment after updating so Skill discovery reloads `SKILL.md` and `agents/openai.yaml`.
 

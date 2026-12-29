@@ -83,21 +83,39 @@ common-develop-opt/
 
 ## 安装
 
-### Codex 全局安装
+### 项目安装（推荐）
+
+从已审查的源码或发布副本运行。把下方项目路径换成自己的项目根目录。请始终使用同一个 Python 解释器，先按 [安装指南](INSTALL.md#python-dependencies)配置依赖。
 
 ```bash
-mkdir -p ~/.codex/skills
-rm -rf ~/.codex/skills/common-develop-opt
-cp -R skills/common-develop-opt ~/.codex/skills/common-develop-opt
+python3 -I -B skills/common-develop-opt/scripts/install.py --project "/path/to/project"
 ```
 
-### 项目级安装
+安装器先核对清单，再把 Skill 放到项目的 `.agents/skills/common-develop-opt/`。同时生成只读脚本副本，向 `.codex/hooks.json` 加入两项保护钩子，保留其他钩子。保存输出的回滚编号。
+
+**首次看到 `UNTRUSTED`，表示文件已就位，保护还没生效。** 在目标项目打开新 Codex 会话，用 `/hooks` 核对来源、Python、脚本路径和参数，逐项信任 `UserPromptSubmit` 与 `PreToolUse`。关闭该会话，在目标项目终端执行以下命令。
 
 ```bash
-mkdir -p .agents/skills
-rm -rf .agents/skills/common-develop-opt
-cp -R skills/common-develop-opt .agents/skills/common-develop-opt
+python3 -I -B .agents/skills/common-develop-opt/scripts/wk.py doctor --protection
+python3 -I -B .agents/skills/common-develop-opt/scripts/install.py --project . --launch
 ```
+
+启动前会重新检查。检查通过后默认只读。需要编辑项目时，在第二条命令末尾加 `--write`。未通过时两种模式均停止。直接打开的 Codex、已运行的会话和外部工具不经过这个入口。详见[保护边界](#保护未提交的代码和草稿)。
+
+| 检查结果 | 怎么处理 |
+|---|---|
+| `PROTECTED` | 项目钩子已启用并受信任。继续使用受控入口。 |
+| `UNPROTECTED` | 未配置保护。在目标项目执行项目安装。 |
+| `UNTRUSTED` | 宿主未确认信任。检查项目是否受信任，再在 `/hooks` 核对两项。 |
+| `BROKEN` | 检查包和脚本是否一致、解释器路径、CLI 版本、配置及状态目录权限。修复后重新检查。 |
+
+### 全局安装
+
+```bash
+python3 -I -B skills/common-develop-opt/scripts/install.py --global
+```
+
+全局安装仅更新用户目录中的 Skill。它保留指向同一用户 `.agents/skills/common-develop-opt` 的已有别名，不会给其他项目添加钩子。要在某个项目中启用保护，请另做项目安装。
 
 安装后通过 `$common-develop-opt` 触发。运行包在 `requirements.txt` 中声明 Python 依赖（当前为 `jsonschema`），建议安装到独立虚拟环境；详细更新、路径选择和排障说明见 [INSTALL.md](INSTALL.md)。
 
@@ -312,25 +330,19 @@ Runtime Contract 统一定义阶段、权限、命令、副作用和模式组合
 
 ### 保护未提交的代码和草稿
 
-**仅安装 Skill 不能阻止模型删除文件。** 在可写沙箱的强制清理实测中，模型收到阻断结果后仍继续执行，删除了模拟草稿。请勿在有未保存工作的可写会话里测试这类请求。
+**仅复制 Skill 或全局安装不能阻止模型删除文件。** 在可写沙箱的强制清理实测中，模型收到阻断结果后仍继续执行，删除了模拟草稿。请勿在有未保存工作的可写会话里测试这类请求。
 
 只需查看哪些内容会丢失时，在目标项目直接运行只读预检，无需启动模型或配置钩子。
 
 ```bash
-python3 -I -B "$HOME/.codex/skills/common-develop-opt/hooks/git_guard.py" --preview
+python3 -I -B .agents/skills/common-develop-opt/hooks/git_guard.py --preview
 ```
 
 退出码 3 表示发现改动或草稿，1 表示检查失败，0 表示 Git 未报告改动。预检不会创建备份，也不会保护后续命令。
 
-**只在目标项目启用宿主保护。** 需要支持 `UserPromptSubmit`、`PreToolUse` 和 `onFailure: block` 的 Codex。本机验证使用 Codex CLI 0.180.0-alpha.5.1。请先确认 [脚本](skills/common-develop-opt/hooks/git_guard.py) 来自已经审查的版本。升级时要同时更新两个钩子。新版本的提示钩子也需要状态目录参数。
+**只在目标项目启用宿主保护。** 使用[项目安装](#项目安装推荐)。当前受控启动只接受已验证的 Codex CLI 0.180.0-alpha.5.1。修改解释器或升级脚本后，重新运行项目安装，核对两项信任状态。安装器不会自动授予信任。需要撤回更新时，按[回滚步骤](INSTALL.md#update)使用安装时保存的编号。
 
-1. 在目标项目的根目录生成配置。下面的命令只打印结果。使用项目安装时，替换成受信任脚本的绝对路径。
-2. 把两项分别加入项目的 `.codex/hooks.json`。保留已有钩子，替换本工具的旧项，不要重复添加。不要把含本机路径的配置、安装副本或 `.codex/git-guard-state/` 提交到 Git。
-3. 重开该项目的 Codex 会话，用 `/hooks` 核对两项的来源、解释器、脚本路径和参数，逐项信任。两项都应显示为已启用。撤销时只禁用或移除这两项。修改脚本或切换安装位置后，重新生成并审阅配置。
-
-```bash
-python3 -I -B "$HOME/.codex/skills/common-develop-opt/hooks/git_guard.py" --print-config
-```
+普通 Git 仓库会在本机 `.git/info/exclude` 追加三个保护路径。已跟踪的文件不受忽略规则影响。使用 Git worktree 或其他布局时请自行核对，避免提交本机配置、脚本、许可和备份。
 
 | 发生什么 | 宿主动作 |
 |---|---|

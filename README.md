@@ -29,23 +29,32 @@ common-develop-opt/
 
 Install the package directory, not the repository root.
 
-### Global (Codex)
+### Project installation (recommended)
+
+Run from a reviewed checkout or release copy, outside the destination. Use the same Python interpreter for installation, checks and launch. See [Python dependencies](INSTALL.md#python-dependencies).
 
 ```bash
-mkdir -p ~/.codex/skills
-rm -rf ~/.codex/skills/common-develop-opt
-cp -R skills/common-develop-opt ~/.codex/skills/common-develop-opt
+python3 -I -B skills/common-develop-opt/scripts/install.py --project "/path/to/project"
 ```
 
-### Project-level
+The installer verifies the package, backs up the previous installation, and merges two project hooks. Save the rollback ID. If the installer exits with code 2, the files are installed but host protection is still unverified. Review both project hooks individually in a new Codex session using `/hooks`. Then run these commands from the target project.
 
 ```bash
-mkdir -p .agents/skills
-rm -rf .agents/skills/common-develop-opt
-cp -R skills/common-develop-opt .agents/skills/common-develop-opt
+python3 -I -B .agents/skills/common-develop-opt/scripts/wk.py doctor --protection
+python3 -I -B .agents/skills/common-develop-opt/scripts/install.py --project . --launch
 ```
 
-From the target project root, run `python3 "$HOME/.codex/skills/common-develop-opt/scripts/wk.py" env --project-root . --discover` to inspect build and test suggestions. Each suggestion includes a working directory and a source file. The scan runs no project commands and grants no permissions. Use `--check` separately to validate declared capabilities.
+The launcher verifies both hooks again before starting a read-only session. Add `--write` to the launch command to request workspace writes. Both modes stop if verification fails. Direct Codex launches and existing sessions do not go through this check.
+
+### Global installation
+
+```bash
+python3 -I -B skills/common-develop-opt/scripts/install.py --global
+```
+
+Global installation leaves project hooks unchanged. The installer preserves an existing alias to the same user's `.agents/skills/common-develop-opt`. Use project installation for each project you want to protect.
+
+For a project install, run `python3 .agents/skills/common-develop-opt/scripts/wk.py env --project-root . --discover` from the project root to inspect build and test suggestions. Each suggestion includes a working directory and a source file. The scan runs no project commands and grants no permissions. Use `--check` separately to validate declared capabilities.
 
 After installation, invoke the Skill as `$common-develop-opt`. The package declares its Python dependencies in `requirements.txt` (currently `jsonschema`), preferably installed into a dedicated virtual environment; see [INSTALL.md](INSTALL.md) for update, path selection, and troubleshooting details.
 
