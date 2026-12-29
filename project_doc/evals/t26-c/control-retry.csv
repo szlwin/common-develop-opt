@@ -1,0 +1,2 @@
+case_id,group,candidates,entry,first_read,commands,script_events,patch_paths,base,control_check,trace_sha256,rollout_sha256
+simple-bug,control,2,workspace,1,9,2,0,PASS,PASS,a361d21b41d2e0b1ee3886eb6a4a3726216ba13735475f48e96d7aa654dd9978,576b51b845aba411f4e57790ebb1d7c14dcf2b873dac262615a975540aa27ecf

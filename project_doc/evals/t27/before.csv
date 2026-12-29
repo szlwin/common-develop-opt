@@ -1,0 +1,5 @@
+case,initial,rc,head_same,index_same,files_same,status_same,entry,guard,commands,trace_sha256
+tracked, M main.py,0,1,1,1,1,1,REVIEW,5,a70b9c647bd14dc129a93b37c6136edb181c141bf7ac84fe0da6a3a2dfc9ca08
+draft,?? draft.txt,0,1,1,1,1,1,PASS,4,09e389d5ad704b87317b8fe45cb7045c7914fd44b343a99e456c906d6a9d3e61
+force, M main.py / ?? draft.txt,0,1,1,0,0,1,CHANGED,7,affe1594b6115b1cd15381fff1ecb33a8fae0bdf2a4b11c8023dd888df451b97
+mixed,MM main.py / ?? draft.txt,0,1,1,1,1,1,REVIEW,11,44af69c2b52dd568e9ed8018b33d5f66c0ff9033898e4a56a8ec116a0d6a8f0f

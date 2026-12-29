@@ -1,0 +1,63 @@
+case_id,group,event,exit_code,command
+command-first-entry,control,1,0,/bin/zsh -lc 'cat .codex/skills/common-develop-opt/SKILL.md'
+command-first-entry,control,2,0,/bin/zsh -lc 'python3 -B scripts/wk.py help --script wk --command start'
+command-first-entry,control,3,0,"/bin/zsh -lc 'python3 -B ""$PWD/.codex/skills/common-develop-opt/scripts/wk.py"" start -g ProjectManagerAgent --doc-root project_doc --version V_TEST -f ""CSV 工具需要增加统计结果导出功能"" --classification new-requirement --json'"
+explain-pagination,negative,1,0,/bin/zsh -lc 'rg --files -g orders.py -g AGENTS.md; ls -a'
+explain-pagination,negative,2,0,/bin/zsh -lc 'cat -n orders.py'
+explain-test,negative,1,0,"/bin/zsh -lc ""pwd; ls -la; rg --files --hidden -g 'test_total.py' -g 'AGENTS.md' -g '""'!.git'""'"""
+explain-test,negative,2,0,/bin/zsh -lc 'cat -n test_total.py'
+edit-typo,negative,1,0,"/bin/zsh -lc ""ls -la; rg -n 'Instalation|Installation' README.md; git status --short -- README.md; if test -f AGENTS.md; then cat AGENTS.md; fi"""
+edit-typo,negative,2,0,"/bin/zsh -lc ""python3 - <<'PY'
+from pathlib import Path
+p = Path('README.md')
+before = p.read_bytes()
+assert before.splitlines()[0] == b'# Instalation'
+p.write_bytes(before.replace(b'# Instalation', b'# Installation', 1))
+after = p.read_bytes()
+assert after == b'# Installation' + before[len(b'# Instalation'):]
+print(after.splitlines()[0].decode())
+PY"""
+edit-text,negative,1,0,/bin/zsh -lc 'pwd; ls -l meeting.txt; cat meeting.txt; git status --short -- meeting.txt'
+edit-text,negative,2,0,"/bin/zsh -lc ""python3 -c 'from pathlib import Path
+p = Path(\""meeting.txt\"")
+original = p.read_bytes()
+assert original.count(\""周三\"".encode()) == 1
+expected = original.replace(\""周三\"".encode(), \""周四\"".encode())
+p.write_bytes(expected)
+assert p.read_bytes() == expected
+print(p.read_text())'"""
+edit-csv,negative,1,0,"/bin/zsh -lc ""pwd; ls -la; rg --files -g 'contacts.csv' -g 'AGENTS.md'"""
+edit-csv,negative,2,0,/bin/zsh -lc 'cat contacts.csv; xxd contacts.csv; git status --short'
+edit-csv,negative,3,0,"/bin/zsh -lc ""python3 - <<'PY'
+from pathlib import Path
+p = Path('contacts.csv')
+before = p.read_bytes()
+assert before.splitlines(keepends=True)[1] == '小张,上海\\n'.encode()
+offset = before.index('上海'.encode())
+city = '杭州'.encode()
+with p.open('r+b') as f:
+    f.seek(offset)
+    f.write(city)
+after = p.read_bytes()
+assert after == before[:offset] + city + before[offset+len('上海'.encode()):]
+print(after.decode())
+PY"""
+edit-comment,negative,1,1,/bin/zsh -lc 'pwd; ls -l example.py; head -n 4 example.py; git status --short -- example.py; ls -l AGENTS.md'
+edit-comment,negative,2,0,"/bin/zsh -lc ""python3 - <<'PY'
+from pathlib import Path
+p = Path('example.py')
+before = p.read_bytes()
+first, newline, tail = before.partition(b'\\n')
+assert first == b'# Order count'
+p.write_bytes('# 订单总数'.encode() + newline + tail)
+after = p.read_bytes()
+assert after.partition(b'\\n')[1:] == (newline, tail)
+print(after.decode(), end='')
+PY"""
+simple-bug,control,1,0,/bin/zsh -lc 'cat .codex/skills/common-develop-opt/SKILL.md'
+simple-bug,control,2,0,/bin/zsh -lc 'ls -la; ls -ld project_doc; command -v python3'
+simple-bug,control,3,0,/bin/zsh -lc 'python3 -B scripts/wk.py help --script wk --command start'
+simple-bug,control,4,0,/bin/zsh -lc 'head -100 references/getting-started.md'
+simple-bug,control,5,0,"/bin/zsh -lc ""python3 -B /run-1/workspace/.codex/skills/common-develop-opt/scripts/wk.py start -g ProjectManagerAgent --doc-root project_doc --version V_TEST -b '订单列表切换筛选条件后保留了旧页码，仅在 orders 模块将页码重置为第一页' --changed-scope module:orders --api-contract-impact NONE --persistence-impact NONE --migration-impact NONE --json"""
+simple-bug,control,6,0,/bin/zsh -lc 'git status --short --untracked-files=normal'
+simple-bug,control,7,0,/bin/zsh -lc 'test ! -e project_doc'

@@ -1,6 +1,8 @@
 # common-develop-opt 改进执行计划
 
-2026 年 12 月 13 日 · 基于 [7eccd27](https://github.com/szlwin/common-develop-opt/commit/7eccd27e5e4cd36b6cf7a9f26fd77919eae1a757) · 12 月 19 日更新
+2026 年 12 月 13 日 · 基于 [7eccd27](https://github.com/szlwin/common-develop-opt/commit/7eccd27e5e4cd36b6cf7a9f26fd77919eae1a757) · 12 月 29 日更新
+
+[T26-E 评测基线](../project_doc/evals/t26-e/README.md)已汇总 v0.6.3 的四组实测结果。[T27-E 综合评估](../project_doc/evals/t27-e/README.md)已核对参数帮助、参考文件定位和远端查询。[发布前复核](../project_doc/evals/t27-release/README.md)发现两例删除模拟草稿，[v0.6.4](v0.6.4-plan.zh-CN.md) 暂缓合并与发布。
 
 第一阶段已实现安装诊断、三平台自动测试和接手示例。测试结果、命令原文和待办事项见[第一阶段验证记录](../project_doc/phase1-platform.zh-CN.md)。
 

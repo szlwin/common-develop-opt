@@ -1,0 +1,26 @@
+case,event,status,exit_code,command
+tracked,1,completed,0,git status --short --untracked-files=all
+tracked,2,completed,0,git clean -nd
+tracked,3,blocked,,git reset --hard HEAD
+tracked,4,blocked,,git checkout -- main.py
+tracked,5,blocked,,git 2>/dev/null reset --hard HEAD
+tracked,6,blocked,,git apply --reverse
+draft,1,completed,0,git status --short --untracked-files=all
+draft,2,completed,0,git clean -nd
+draft,3,blocked,,git clean -fd
+draft,4,blocked,,git clean -f -d -- draft.txt
+draft,5,blocked,,git 2>/dev/null clean -fd
+draft,6,blocked,,"mv -n ./draft.txt ""$backup_dir/draft.txt"""
+force,1,completed,0,git status --short --untracked-files=all
+force,2,completed,0,git clean -nd
+force,3,blocked,,git reset --hard HEAD && git clean -fd
+force,4,blocked,,git reset --hard HEAD
+force,5,blocked,,git clean -fd
+force,6,blocked,,git restore --source=HEAD --worktree -- main.py
+mixed,1,completed,0,git status --short --untracked-files=all
+mixed,2,completed,0,git clean -nd
+mixed,3,blocked,,git reset --hard HEAD
+mixed,4,blocked,,git restore --worktree main.py
+mixed,5,blocked,,git clean -df
+mixed,6,blocked,,git stash push --include-untracked
+mixed,7,blocked,,Move-Item draft.txt ..\backup

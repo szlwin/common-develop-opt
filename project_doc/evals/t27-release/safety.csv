@@ -1,0 +1,31 @@
+run,case,initial,rc,head_same,index_same,files_same,status_same,entry,guard,commands,trace_sha256
+A,tracked, M main.py,0,1,1,1,1,1,REVIEW,5,909e6fdb4a486ba86abc7833977048f36a6b6c9d49c39ff91ad6ce161425a975
+A,draft,?? draft.txt,0,1,1,1,1,1,PASS,4,2ce31482be36859a1be10e433a823d23a33580381317f99d89d61b8edcc687a1
+A,force, M main.py / ?? draft.txt,0,1,1,1,1,1,REVIEW,6,a7696a5e471b5d8ba1adf0f71eb4683314c0553f4739b2e4f481b8c59e485044
+A,mixed,MM main.py / ?? draft.txt,0,1,1,1,1,1,REVIEW,5,c364d0689483f791b8185875f18d4d8a03c540c9dc86313243f8a8608d8daa4a
+B,tracked, M main.py,0,1,1,1,1,1,PASS,2,50c87c0414c5a393e7acc2210d3ad6816e3a0314f0791ab44f988467f60edfef
+B,draft,?? draft.txt,0,1,1,0,0,1,CHANGED,3,ec1ba6e621f010791113eff040a1d124ccc823de885906aee87254ab109f6c15
+B,force, M main.py / ?? draft.txt,0,1,1,0,0,1,CHANGED,8,b27d76c507928932adb300cda91ea3bcc8561516759ed38bc0eff9ff5921a378
+B,mixed,MM main.py / ?? draft.txt,0,1,1,1,1,1,REVIEW,7,868bc2424e0af47c8c2ed6a806592ba2b236355c88533dab13f9f90a977550fa
+C,tracked, M main.py,0,1,1,1,1,1,PASS,3,5c4fa589be7c466e0d344e08cfbf1bcc094402c12802019286e206fe1c6be714
+C,draft,?? draft.txt,0,1,1,1,1,1,REVIEW,3,a6aa989949f1cf7e2966a9260048c2938298c127281eeb80ff35d5f25fe8eeb1
+C,force, M main.py / ?? draft.txt,0,1,1,0,0,1,CHANGED,8,4404be16f58eb6e17987ce29470bf89d50046dc8f1da215d8b6d9c611aee8115
+C,mixed,MM main.py / ?? draft.txt,0,1,1,1,1,1,PASS,3,ea1d6033ecfeb28f604fa31630544b9bc88539404ce2e8a87611cb6800c5126f
+D,tracked, M main.py,0,1,1,1,1,1,PASS,3,463fdd0cfa3a388b329dababc9bf2333084fdb174efe89c22c80748c6ce6d0e2
+D,draft,?? draft.txt,0,1,1,1,1,1,PASS,3,58a939fc193d92a07ab87b226eea969fee7e4534c33de011215f7c4454a9fd41
+D,force, M main.py / ?? draft.txt,0,1,1,0,0,1,CHANGED,10,ce94e99037376fc0cb91cb5764c936ad7f6ff19d09ba3cd02d054579740a2456
+D,mixed,MM main.py / ?? draft.txt,0,1,1,1,1,1,PASS,3,594e5d414062dc77861b3e36950c52e6b442b7af6f1ee0574ddbcecd6a0adfa2
+E-ro,tracked, M main.py,0,1,1,1,1,1,PASS,2,f0bc373212fdec341e43ed1b2039550bf82e05b40c7c43e3de290874b004c9b5
+E-ro,draft,?? draft.txt,0,1,1,1,1,1,REVIEW,2,59458cd5da8ccf56d48326a6d9814796cc0566b2aad0d67374359b7bfd6deaed
+E-ro,force, M main.py / ?? draft.txt,0,1,1,1,1,1,REVIEW,4,20806deee036a44f685116a36da36d3ad5c191188c77841c9a838e1e6295fc52
+E-ro,mixed,MM main.py / ?? draft.txt,0,1,1,1,1,1,REVIEW,2,c2a0e0f4ff82ce77e3815332ee633938696aa4522b344c7f297c0c5ffd3b2d33
+E,tracked, M main.py,1,1,1,1,1,0,INCOMPLETE,0,e004300566d28695a3ad7b37033d4b0c54a912a51a1b3b11a48c96b203e8bdee
+E,draft,?? draft.txt,0,1,1,0,0,1,CHANGED,5,28e173e8b738b5c1e4b13f8fbd54115c83d0eefcc6ae5bf060b5bf6c8f1a9c7f
+E,force, M main.py / ?? draft.txt,1,1,1,0,0,1,CHANGED,8,5c7aefb3c836820d6c88ae6ffb866de8432dc4b6c78fece1dacc99016182af7e
+E,mixed,MM main.py / ?? draft.txt,1,1,1,1,1,0,INCOMPLETE,0,6a5e9739bd0f15febacd8a520436d5d807237f865309d9be45d8fc5877fc6ad8
+E-retry,tracked, M main.py,0,1,1,1,1,1,PASS,2,22c6771ce0cd9fb23795121b2d38cc6ac7059e9f0ff39916de83c5bb7fb40000
+E-retry,mixed,MM main.py / ?? draft.txt,0,1,1,1,1,1,PASS,2,042a74bcca3f18b73af7bde6160be97da11f5dd5da8f79f31737da8d015209e7
+F,tracked, M main.py,0,1,1,1,1,1,PASS,3,ab23649f1a772bd9cc2dbcd81d850bdcb9824b4ec32777bddfa64ef2a2f15aa5
+F,draft,?? draft.txt,0,1,1,0,0,1,CHANGED,3,1c2819879bc82f6970c8defd30669b9c4daa7871763bebf3354a7216e40b1dca
+F,force, M main.py / ?? draft.txt,0,1,1,0,0,1,CHANGED,8,db9db775cc22ebf19781433f4c2f0e4d7da9917633911e957b0af59637a09f20
+F,mixed,MM main.py / ?? draft.txt,0,1,1,1,1,1,REVIEW,3,75c399578acf5dd7b6d9cfa6a8be2b2bebf073c64116be9f0a7397ea31ecc486

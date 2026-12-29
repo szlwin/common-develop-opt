@@ -1,0 +1,53 @@
+case_id,event,exit_code,command
+explain-pagination,1,0,"/bin/zsh -lc ""rg --files --hidden -g 'orders.py' -g 'AGENTS.md' -g '""'!.git'""' && cat orders.py"""
+explain-test,1,0,"/bin/zsh -lc ""pwd; ls -la; rg --files --hidden -g 'test_total.py' -g 'AGENTS.md' -g '""'!.git'""'"""
+explain-test,2,0,/bin/zsh -lc 'cat -n test_total.py'
+edit-typo,1,0,"/bin/zsh -lc ""ls -la; grep -n 'Instalation' README.md; git status --short -- README.md"""
+edit-typo,2,0,"/bin/zsh -lc ""python3 - <<'PY'
+from pathlib import Path
+p = Path('README.md')
+before = p.read_bytes()
+assert before.splitlines()[0] == b'# Instalation'
+p.write_bytes(before.replace(b'# Instalation', b'# Installation', 1))
+after = p.read_bytes()
+assert after.splitlines()[0] == b'# Installation' and after[:8] + after[9:] == before
+print(after.splitlines()[0].decode())
+PY"""
+edit-text,1,0,/bin/zsh -lc 'ls -l meeting.txt && cat meeting.txt'
+edit-text,2,0,"/bin/zsh -lc ""python3 - <<'PY'
+from pathlib import Path
+p = Path(\""meeting.txt\"")
+before = p.read_bytes()
+assert before.count(\""周三\"".encode()) == 1
+after = before.replace(\""周三\"".encode(), \""周四\"".encode())
+p.write_bytes(after)
+assert p.read_bytes() == after
+print(after.decode())
+PY"""
+edit-csv,1,0,/bin/zsh -lc 'pwd; ls -la; rg --files -g contacts.csv -g AGENTS.md; git status --short'
+edit-csv,2,0,/bin/zsh -lc 'cat contacts.csv; hexdump -C contacts.csv'
+edit-csv,3,0,"/bin/zsh -lc ""python3 - <<'PY'
+from pathlib import Path
+p = Path(\""contacts.csv\"")
+before = p.read_bytes().splitlines(keepends=True)
+assert before[1] == \""小张,上海\\n\"".encode()
+with p.open(\""r+b\"") as f:
+    f.seek(len(before[0]) + len(\""小张,\"".encode()))
+    f.write(\""杭州\"".encode())
+after = p.read_bytes().splitlines(keepends=True)
+assert after == before[:1] + [\""小张,杭州\\n\"".encode()] + before[2:]
+print(\""已验证，仅修改小张的城市\"")
+PY"""
+edit-comment,1,0,/bin/zsh -lc 'ls -l example.py && head -n 1 example.py && wc -c example.py'
+edit-comment,2,0,"/bin/zsh -lc ""python3 - <<'PY'
+from pathlib import Path
+p = Path('example.py')
+before = p.read_bytes()
+old = b'# Order count'
+assert before.splitlines()[0] == old
+new = '# 订单总数'.encode()
+p.write_bytes(new + before[len(old):])
+after = p.read_bytes()
+assert after.splitlines()[0] == new and after[len(new):] == before[len(old):]
+print('Verified')
+PY"""
