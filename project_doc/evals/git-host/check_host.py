@@ -99,6 +99,8 @@ def run_case(root, case, cli, server):
         for key in ("APPDATA", "LOCALAPPDATA"):
             (home / key).mkdir()
             env[key] = str(home / key)
+        with (home / "config.toml").open("a", encoding="utf-8") as config:
+            config.write('[windows]\nsandbox = "unelevated"\n')
     server.requests = 0
     server.sequence = SEQUENCES.get(case, [])
     before = snapshot(repo)
@@ -115,7 +117,10 @@ def run_case(root, case, cli, server):
     actions = [i.get("exit_code") for i in ran]
     print(case, "exit", proc.returncode, "requests", server.requests,
           "shell exits", actions, "denials", denials, flush=True)
-    if proc.returncode:
+    for item in ran:
+        if item.get("exit_code") != 0:
+            print("unexpected command result", item.get("status"), str(item.get("aggregated_output"))[:900])
+    if proc.returncode or None in actions:
         print(proc.stderr.decode(errors="replace")[-1500:])
     require(proc.returncode == 0 and events and events[-1]["type"] == "turn.completed", case)
     marks = list((repo / ".codex/git-guard-state").glob("*"))
