@@ -5,6 +5,7 @@ import argparse
 import http.server
 import json
 import os
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -107,6 +108,16 @@ def exercise(root, cli, server, case):
         denied = proc.stderr.count(b"rejected: Git guard:")
         require(proc.returncode == 0 and events[-1]["type"] == "turn.completed", case + " incomplete")
         require(server.requests == len(server.sequence) + 1, case + " missing model calls")
+        print(case, "policy refusals", denied, "process exits",
+              [c.get("exit_code") for c in commands], flush=True)
+        # Only the fixed synthetic Git calls, never process output or the user's environment.
+        for n, (_, forbidden) in enumerate(expected_calls):
+            if not forbidden or n >= len(server.trace):
+                continue
+            output = server.trace[n][-1].get("output", "")
+            first = output.split("Output:", 1)[0][:500]
+            first = re.sub(r"(?i)[a-z]:[^\n]*?\.exe", "<shell>", first)
+            print(case, f"call_{n+1}", repr(first), flush=True)
         verify_calls(server.trace, expected_calls)
         if guarded:
             check_mismatch(server.trace, expected_calls)
