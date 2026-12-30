@@ -113,8 +113,10 @@ approval_policy = "never"
 The project installer places [Git deny rules](skills/common-develop-opt/hooks/git-guard.rules)
 at `.codex/rules/common-develop-opt-git.rules`. If that file differs, installation
 stops without replacing it. A Codex client loading these project rules can reject
-matching Git prefixes even without trusted hooks. All direct `git clean` calls
-are denied, including dry runs. Use `git status --short` for inspection.
+matching Git prefixes even without trusted hooks. In Windows PowerShell,
+a standalone `--` can prevent Git prefix matching, including for `git clean`.
+Review and trust both project hooks, check for `PROTECTED`, and use the
+checked launcher. Do not start an unprotected writable session. Use `git status --short` for inspection.
 Rules do not prevent a prompt reaching the model or cover every flag order,
 alias, wrapper, script or file tool. A file match does not confirm enforcement.
 

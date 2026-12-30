@@ -47,7 +47,9 @@ def main(argv=None):
                 return 0
             print(report["status"], report["message"])
             if not args.rollback:
-                print("项目命令规则会拒绝 git clean（包括预览）等操作。规则文件不能替代沙箱和钩子。")
+                print("使用受控入口前，请核对并信任两项项目钩子。规则文件不能替代沙箱和钩子。")
+                if os.name == "nt":
+                    print("Windows PowerShell 含独立 -- 的 Git 命令可能漏拦。请确认保护状态为 PROTECTED。")
                 if "codex.readOnlyDefault" in report["checks"]:
                     print("宿主已读取项目只读默认设置。显式沙箱选项可覆盖默认值。")
                 else:

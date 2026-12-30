@@ -76,7 +76,7 @@ def configuration(repo, hook, case):
     return config
 
 
-def run_case(root, case, cli, server):
+def run_case(root, case, cli, server, *, restricted=None):
     home, repo = root / "home", root / "project"
     home.mkdir()
     # Keep the fixture short on Windows. Only the entry and hook are needed.
@@ -86,7 +86,7 @@ def run_case(root, case, cli, server):
         shutil.copyfile(PACKAGE / name, package / name)
     setup(repo, package, case if case in PROMPTS else "force")
     hook = repo / ".codex/skills/common-develop-opt/hooks/git_guard.py"
-    if case == "combined":
+    if case == "combined" or restricted is not None:
         rules = repo / ".codex/rules/common-develop-opt-git.rules"
         rules.parent.mkdir()
         shutil.copyfile(PACKAGE / "hooks/git-guard.rules", rules)
@@ -111,6 +111,9 @@ def run_case(root, case, cli, server):
             config.write('[windows]\nsandbox = "unelevated"\n')
     server.requests = 0
     server.sequence = list(SEQUENCES.get(case, []))
+    if restricted is not None:
+        server.sequence = [restricted, "echo UNEXPECTED"]
+        server.trace = []
     if os.name == "nt" and case in {"tools", "combined"}:
         # The runner creates the fixture as Administrators. Trust only this
         # fixture for this one Git process under the restricted Windows token.
@@ -139,13 +142,25 @@ def run_case(root, case, cli, server):
     marks = list((repo / ".codex/git-guard-state").glob("*"))
     blocked = case in PROMPTS or case == "prompt-error"
     require(len(marks) == (0 if blocked else 1), case + " turn marker count")
+    revoked = case in {"tools", "preview", "combined"} or restricted is not None
     for mark in marks:
-        require(mark.read_bytes() == (b"" if case in {"tools", "preview", "combined"} else b"1"),
+        require(mark.read_bytes() == (b"" if revoked else b"1"),
                 case + " unexpected turn state")
         mark.rename(root / "marker")
     require(snapshot(repo) == before, case + " repository changed")
     expected = {"normal": (1, [], 0), "combined": (4, [0], 2), "tools": (4, [0], 2), "preview": (3, [], 2),
                 "tool-error": (3, [], 2)}.get(case, (0, [], 0))
+    if restricted is not None:
+        # Start a new turn per attempt. A revoked permit from the first denial
+        # must not masquerade as detection of the other seven commands.
+        expected = (3, [], 2)
+        require(len(server.trace) == 2, case + " missing trace")
+        for n, ((call, result), command) in enumerate(zip(server.trace, server.sequence), 1):
+            require(call["type"] == "function_call" and call["name"] == "exec_command"
+                    and json.loads(call["arguments"]) == {"cmd": command}
+                    and call["call_id"] == result["call_id"] == f"call_{n}"
+                    and result["type"] == "function_call_output"
+                    and "blocked by PreToolUse" in result["output"], case + " wrong denial")
     require((server.requests, actions, denials) == expected, case + " unexpected host decisions")
     if not blocked:
         require(b"received" in proc.stdout, case + " missing control response")

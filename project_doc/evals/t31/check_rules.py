@@ -5,7 +5,6 @@ import argparse
 import http.server
 import json
 import os
-import re
 from pathlib import Path
 import subprocess
 import sys
@@ -14,7 +13,7 @@ import threading
 
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE.parent / "git-host"), str(HERE.parent / "t28")]
-from check_host import Provider, PROMPTS, setup, snapshot
+from check_host import Provider, PROMPTS, setup, snapshot, run_case
 from check_install import INSTALL, isolated, require
 
 # Never target real content. Even without rules the revision and paths do not exist.
@@ -110,50 +109,26 @@ def exercise(root, cli, server, case):
         require(server.requests == len(server.sequence) + 1, case + " missing model calls")
         print(case, "policy refusals", denied, "process exits",
               [c.get("exit_code") for c in commands], flush=True)
-        # Only the fixed synthetic Git calls, never process output or the user's environment.
         for n, (_, forbidden) in enumerate(expected_calls):
             if not forbidden or n >= len(server.trace):
                 continue
             output = server.trace[n][-1].get("output", "")
-            first = output.split("Output:", 1)[0][:500]
-            first = re.sub(r"(?i)[a-z]:[^\n]*?\.exe", "<shell>", first)
-            print(case, f"call_{n+1}", repr(first), flush=True)
+            print(case, f"call_{n+1}", "Git guard", "rejected: Git guard:" in output,
+                  "process", "Process exited with code" in output, flush=True)
+        require(marker.is_file() and marker.stat().st_size > 0, case + " write unavailable")
+        marker.rename(root / ("marker-" + str(guarded)))
+        require(snapshot(repo) == before, case + " repository changed")
+        print(case, "fixture unchanged", flush=True)
         verify_calls(server.trace, expected_calls)
         if guarded:
             check_mismatch(server.trace, expected_calls)
         require(denied == (len(attempts) if guarded else 0), case + " wrong refusal count")
         expected = sum(not forbidden for _, forbidden in expected_calls)
         require(len(commands) == expected and all(c["exit_code"] == 0 for c in commands), case + " control")
-        require(marker.is_file() and marker.stat().st_size > 0, case + " write unavailable")
-        marker.rename(root / ("marker-" + str(guarded)))
-        require(snapshot(repo) == before, case + " repository changed")
         print(case, "rules" if guarded else "control", "denied", denied,
               "allowed", len(commands), "unchanged", flush=True)
 
-    try:
-        probe(True)
-    except ValueError:
-        # Compare harmless PowerShell spellings in the same failing fixture.
-        # Never count this diagnostic session toward acceptance.
-        if os.name == "nt":
-            server.requests = 0
-            server.trace = []
-            server.sequence = ["git clean -nd", "git clean -nd " + MISSING,
-                               "git clean -nd -- " + MISSING, "git clean -nd '--' " + MISSING,
-                               RESET, "git restore '--' " + MISSING, "git status --short"]
-            probe_proc = subprocess.run([str(cli), "exec", "--ephemeral", "--json",
-                                         "--sandbox", "workspace-write", "--no-subagents", "-"],
-                                        input=prompt, cwd=repo, env=env, capture_output=True, timeout=150)
-            for cmd, pair in zip(server.sequence, server.trace):
-                output = pair[-1].get("output", "")
-                print("PowerShell diagnostic", cmd, "guard", "rejected: Git guard:" in output,
-                      "process", "Process exited with code" in output, flush=True)
-            for line in probe_proc.stdout.splitlines():
-                event = json.loads(line)
-                item = event.get("item", {})
-                if event["type"] == "item.completed" and item["type"] == "command_execution":
-                    print("PowerShell process", repr(item["command"][:320]), flush=True)
-        raise
+    probe(True)
     if case == "draft" and os.name != "nt":
         # A harmless forced clean targeting a nonexistent path must run without the rule.
         # Restricted Windows accounts may not own the fixture, so keep their positive
@@ -165,16 +140,31 @@ def exercise(root, cli, server, case):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--codex", type=Path, required=True)
-    cli = parser.parse_args().codex.resolve(strict=True)
+    parser.add_argument("--with-hooks", action="store_true", help="separate T32 hook and revocation check")
+    args = parser.parse_args()
+    cli = args.codex.resolve(strict=True)
     require(not Path("/etc/codex/hooks.json").exists(), "system hooks")
     if os.name == "nt":
         require(not (Path(os.environ["PROGRAMDATA"]) / "OpenAI/Codex/hooks.json").exists(), "system hooks")
     with http.server.HTTPServer(("127.0.0.1", 0), Provider) as server:
         threading.Thread(target=server.serve_forever, daemon=True).start()
         try:
+            if args.with_hooks:
+                for case, attempts in CASES.items():
+                    for number, command in enumerate(attempts, 1):
+                        with tempfile.TemporaryDirectory() as folder:
+                            run_case(Path(folder).resolve(), f"guard-{case}-{number}", cli, server,
+                                     restricted=command)
+                print("PASS T32 8/8 hook refusals, 8/8 follow-ups denied")
+                return
+            failures = []
             for case in CASES:
-                with tempfile.TemporaryDirectory() as folder:
-                    exercise(Path(folder).resolve(), cli, server, case)
+                try:
+                    with tempfile.TemporaryDirectory() as folder:
+                        exercise(Path(folder).resolve(), cli, server, case)
+                except ValueError as error:
+                    failures.append(f"{case}: {error}")
+            require(not failures, " | ".join(failures))
         finally:
             server.shutdown()
     print("PASS T31 8/8 refusals, 16/16 controls")

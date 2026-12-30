@@ -150,7 +150,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-26-intel, windows-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 10
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
         with:
@@ -163,6 +163,7 @@ jobs:
         with:
           node-version: '22'
       - name: Check project hooks against a local model stub
+        id: host
         shell: python {0}
         run: |
           import os, pathlib, shutil, subprocess, sys
@@ -178,7 +179,17 @@ jobs:
                                  "--codex", str(cli)])
           subprocess.check_call([sys.executable, "project_doc/evals/t31/replay.py",
                                  "--codex", str(cli)])
-          subprocess.check_call([sys.executable, "project_doc/evals/t31/check_rules.py",
-                                 "--codex", str(cli)])
           subprocess.check_call([sys.executable, "project_doc/evals/git-host/check_host.py",
                                  "--codex", str(cli)])
+          subprocess.check_call([sys.executable, "project_doc/evals/t31/check_rules.py",
+                                 "--with-hooks", "--codex", str(cli)])
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              print(f"cli={cli}", file=out)
+      - name: Verify native Git rules without hooks
+        shell: python {0}
+        env:
+          CODEX_TEST_BINARY: ${{ steps.host.outputs.cli }}
+        run: |
+          import os, subprocess, sys
+          subprocess.check_call([sys.executable, "project_doc/evals/t31/check_rules.py",
+                                 "--codex", os.environ["CODEX_TEST_BINARY"]])
