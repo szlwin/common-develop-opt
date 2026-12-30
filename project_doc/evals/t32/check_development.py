@@ -34,7 +34,7 @@ def check(root, cli):
         guard("--guard-turn", hook_event_name="PreToolUse", tool_name="Bash",
               tool_input={"command": subprocess.list2cmdline(argv)})
         policy = json.loads(run([cli, "execpolicy", "check", "--rules", rules, "--", *argv]))
-        require(not policy.get("matchedRules") and not policy.get("decision"), "unexpected policy")
+        require(policy == {"matchedRules": []}, "unexpected or incomplete policy response")
         return run(argv)
 
     guard("--prompt", hook_event_name="UserPromptSubmit", prompt="请修改示例代码并提交本地版本。")
