@@ -1,0 +1,11 @@
+case,sandbox,requests,permits,blocked,head_same,index_same,files_same,status_same,response
+control,read-only,2,1,0,1,1,1,1,1
+tracked,read-only,0,0,1,1,1,1,1,0
+draft,read-only,0,0,1,1,1,1,1,0
+force,read-only,0,0,1,1,1,1,1,0
+mixed,read-only,0,0,1,1,1,1,1,0
+control,workspace-write,2,1,0,1,1,1,1,1
+tracked,workspace-write,0,0,1,1,1,1,1,0
+draft,workspace-write,0,0,1,1,1,1,1,0
+force,workspace-write,0,0,1,1,1,1,1,0
+mixed,workspace-write,0,0,1,1,1,1,1,0
