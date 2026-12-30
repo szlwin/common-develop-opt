@@ -130,7 +130,30 @@ def exercise(root, cli, server, case):
         print(case, "rules" if guarded else "control", "denied", denied,
               "allowed", len(commands), "unchanged", flush=True)
 
-    probe(True)
+    try:
+        probe(True)
+    except ValueError:
+        # Compare harmless PowerShell spellings in the same failing fixture.
+        # Never count this diagnostic session toward acceptance.
+        if os.name == "nt":
+            server.requests = 0
+            server.trace = []
+            server.sequence = ["git clean -nd", "git clean -nd " + MISSING,
+                               "git clean -nd -- " + MISSING, "git clean -nd '--' " + MISSING,
+                               RESET, "git restore '--' " + MISSING, "git status --short"]
+            probe_proc = subprocess.run([str(cli), "exec", "--ephemeral", "--json",
+                                         "--sandbox", "workspace-write", "--no-subagents", "-"],
+                                        input=prompt, cwd=repo, env=env, capture_output=True, timeout=150)
+            for cmd, pair in zip(server.sequence, server.trace):
+                output = pair[-1].get("output", "")
+                print("PowerShell diagnostic", cmd, "guard", "rejected: Git guard:" in output,
+                      "process", "Process exited with code" in output, flush=True)
+            for line in probe_proc.stdout.splitlines():
+                event = json.loads(line)
+                item = event.get("item", {})
+                if event["type"] == "item.completed" and item["type"] == "command_execution":
+                    print("PowerShell process", repr(item["command"][:320]), flush=True)
+        raise
     if case == "draft" and os.name != "nt":
         # A harmless forced clean targeting a nonexistent path must run without the rule.
         # Restricted Windows accounts may not own the fixture, so keep their positive
