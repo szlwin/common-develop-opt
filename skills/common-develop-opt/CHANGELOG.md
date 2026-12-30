@@ -1,6 +1,6 @@
 # Package Changes
 
-## 0.6.4 DEVELOPMENT
+## 0.6.4 STABLE
 
 - Add a project installer with backups and rollback, plus a separate global
   install that leaves host hooks untouched. Check the package, both project
