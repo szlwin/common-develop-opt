@@ -42,6 +42,8 @@ jobs:
         run: python -m unittest discover -s project_doc/phase6 -p "test_*.py"
       - name: Test the offline Codex trace checker
         run: python skills/common-develop-opt/evals/test_check_run.py
+      - name: Check the archived T32 matrix
+        run: python project_doc/evals/t32/verify.py
       - name: Install outside the checkout
         shell: python {0}
         run: |
@@ -162,17 +164,26 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Check project hooks against a local model stub
-        id: host
+      - name: Prepare pinned Codex CLI
+        id: prepare
         shell: python {0}
         run: |
-          import os, pathlib, shutil, subprocess, sys
+          import os, pathlib, shutil, subprocess
           prefix = pathlib.Path(os.environ["RUNNER_TEMP"]) / "hook-cli"
           subprocess.check_call([shutil.which("npm"), "install", "--prefix", str(prefix),
                                  "--ignore-scripts", "--no-audit", "--no-fund",
                                  "@openai/codex@0.180.0-alpha.5.1"])
           binary = "codex.exe" if os.name == "nt" else "codex"
           cli, = [p for p in (prefix / "node_modules/@openai").rglob(binary) if p.is_file()]
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              print(f"cli={cli}", file=out)
+      - name: Check project hooks against a local model stub
+        shell: python {0}
+        env:
+          CODEX_TEST_BINARY: ${{ steps.prepare.outputs.cli }}
+        run: |
+          import os, subprocess, sys
+          cli = os.environ["CODEX_TEST_BINARY"]
           subprocess.check_call([sys.executable, "project_doc/evals/t28/check_install.py",
                                  "--codex", str(cli)])
           subprocess.check_call([sys.executable, "project_doc/evals/t29/check_default.py",
@@ -183,12 +194,13 @@ jobs:
                                  "--codex", str(cli)])
           subprocess.check_call([sys.executable, "project_doc/evals/t31/check_rules.py",
                                  "--with-hooks", "--codex", str(cli)])
-          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
-              print(f"cli={cli}", file=out)
+          subprocess.check_call([sys.executable, "project_doc/evals/t32/check_development.py",
+                                 "--codex", cli])
       - name: Verify native Git rules without hooks
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
         shell: python {0}
         env:
-          CODEX_TEST_BINARY: ${{ steps.host.outputs.cli }}
+          CODEX_TEST_BINARY: ${{ steps.prepare.outputs.cli }}
         run: |
           import os, subprocess, sys
           subprocess.check_call([sys.executable, "project_doc/evals/t31/check_rules.py",

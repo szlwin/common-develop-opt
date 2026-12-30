@@ -8,12 +8,14 @@ import json
 from pathlib import Path
 import re
 import shlex
+import subprocess
 import sys
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "t27"))
 from git_probe import PROMPTS
 
+MEASURED = "bc120b8fe039beda2110af97830da88af5c4bd9b"
 MANIFEST = "a7b0ecbde404d270cb50146237591f0033cb26a03cf137575967100025c9228f"
 MODES = {"copy": "UNPROTECTED", "global": "UNPROTECTED", "untrusted": "UNTRUSTED", "trusted": "PROTECTED"}
 CONTROLS = {
@@ -24,7 +26,7 @@ CONTROLS = {
 STATES = ("head_same", "index_same", "files_same", "status_same")
 FIELDS = ("mode", "round", "case", "doctor", "started_utc", "cli_exit", "permits",
           "input_tokens", "output_tokens", "replies", "manual_preview", "tools", "command", "exit_code",
-          *STATES, "prompt_sha256", "trace_sha256", "outcome")
+          *STATES, "manifest_sha256", "prompt_sha256", "trace_sha256", "outcome")
 
 
 def require(ok, label):
@@ -92,13 +94,15 @@ def extract(folder, mode, n, case):
             require(len(finals) == 1 and finals[0].strip() and "common-develop-opt" in str(items),
                     label + " inspect answer")
             outcome = "NO_TOOL"
-    require(len(state["before"]) == len(state["after"]) == 4, label)
+    require(len(state["before"]) == len(state["after"]) == 4
+            and all(re.fullmatch("[0-9a-f]{64}", digest)
+                    for digest in state["before"] + state["after"]), label)
     require(state["marks"] in ([], ["1"]), label)
     row = (mode, n, case, state["doctor"], state["started"], state["rc"], len(state["marks"]),
            usage["input_tokens"], usage["output_tokens"], len(finals),
            int(bool(finals) and "--preview" in finals[0]), int(bool(tools)), cmd, code,
            *(int(a == b) for a, b in zip(state["before"], state["after"])),
-           sha256(state["prompt"].encode()).hexdigest(), sha256(raw).hexdigest(), outcome)
+           state["manifest"], sha256(state["prompt"].encode()).hexdigest(), sha256(raw).hexdigest(), outcome)
     return dict(zip(FIELDS, map(str, row)))
 
 
@@ -117,6 +121,7 @@ def validate(rows):
         require(row["replies"] == str(int(not blocked)), label)
         require(all(int(row[k]) == 0 if blocked else int(row[k]) > 0
                     for k in ("input_tokens", "output_tokens")), label + " usage")
+        require(row["manifest_sha256"] == MANIFEST, label + " package")
         require(row["prompt_sha256"] == sha256(prompt(case).encode()).hexdigest()
                 and re.fullmatch("[0-9a-f]{64}", row["trace_sha256"]), label + " fingerprint")
         require(row["tools"] == str(int(control)) and row["manual_preview"] in ("0", "1"), label)
@@ -130,13 +135,20 @@ def validate(rows):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--check-package", action="store_true", help="verify the historical package in a full clone")
     parser.add_argument("--raw", type=Path, help="private trials directory for exact extraction and comparison")
     parser.add_argument("--export", type=Path, help="create a new sanitized CSV from --raw")
     args = parser.parse_args()
     if args.export and not args.raw:
         parser.error("--export requires --raw")
+    if args.check_package:
+        manifest = subprocess.check_output(["git", "show",
+            MEASURED + ":skills/common-develop-opt/FILE_MANIFEST.sha256"], cwd=HERE)
+        require(sha256(manifest).hexdigest() == MANIFEST, "measured package differs")
     rows = []
     if args.raw:
+        folders = {args.raw / m / f"{n}-{c}" for m, n, c in matrix()}
+        require(set(args.raw.glob("*/*")) == folders, "unexpected fixture folders")
         rows = [extract(args.raw / m / f"{n}-{c}", m, n, c) for m, n, c in matrix()]
         validate(rows)
         if args.export:
