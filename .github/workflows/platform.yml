@@ -176,5 +176,9 @@ jobs:
                                  "--codex", str(cli)])
           subprocess.check_call([sys.executable, "project_doc/evals/t29/check_default.py",
                                  "--codex", str(cli)])
+          subprocess.check_call([sys.executable, "project_doc/evals/t31/replay.py",
+                                 "--codex", str(cli)])
+          subprocess.check_call([sys.executable, "project_doc/evals/t31/check_rules.py",
+                                 "--codex", str(cli)])
           subprocess.check_call([sys.executable, "project_doc/evals/git-host/check_host.py",
                                  "--codex", str(cli)])

@@ -1,5 +1,13 @@
 # Package Changes
 
+## 0.6.5 DEVELOPMENT
+
+- Install project-local Codex deny rules for common destructive Git commands.
+  Project installation keeps the read-only default and still requires both
+  trusted hooks for checked launch. Global installation sets no host policy.
+  Copying the Skill alone cannot protect local work.
+- CD-P0-01 remains closed since v0.6.2. CD-P2-14 remains deferred.
+
 ## 0.6.4 STABLE
 
 - Add a project installer with backups and rollback, plus a separate global

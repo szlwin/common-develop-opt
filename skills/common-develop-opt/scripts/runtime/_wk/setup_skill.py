@@ -1,7 +1,7 @@
 """Install from a reviewed source tree. Never grant Codex trust or run project code."""
 from __future__ import annotations
 
-from contextlib import contextmanager
+from contextlib import contextmanager, ExitStack
 import json
 import os
 from pathlib import Path
@@ -13,7 +13,7 @@ import tempfile
 import uuid
 
 from . import protection
-from .protection import ROOT, local, digest, verify, identity
+from .protection import ROOT, local, digest, verify, identity, project_file, POLICY_PATH, RULES_PATH
 
 NAME = "common-develop-opt"
 
@@ -57,21 +57,43 @@ def write_config(path, raw, *, expected):
         temp.unlink(missing_ok=True)
 
 
-def change_policy(root, before, after):
-    """Only create or remove the exact installer default. Never rewrite user TOML."""
-    if protection.project_policy(root) != before:
-        raise ValueError("项目 config.toml 已变化，拒绝覆盖")
-    path = local(root, ".codex/config.toml")
-    if before is None and after == protection.DEFAULT_POLICY:
-        with path.open("xb") as stream:
+def defaults():
+    return {POLICY_PATH: protection.DEFAULT_POLICY, RULES_PATH: protection.RULES.read_bytes()}
+
+
+def check_files(root, expected):
+    for name, raw in expected.items():
+        if project_file(root, name) != raw:
+            raise ValueError(f"安装期间项目 {name} 已变化，拒绝覆盖")
+
+
+@contextmanager
+def change_default(root, name, before, after):
+    """Create or remove only our exact default. Keep later edits on failure."""
+    check_files(root, {name: before})
+    path = local(root, name)
+    template = defaults()[name]
+    if before is None and after == template:
+        path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        with local(root, name).open("xb") as stream:
             stream.write(after)
-    elif before == protection.DEFAULT_POLICY and after is None:
+    elif before == template and after is None:
         path.unlink()
-    elif before != after:
-        raise ValueError("拒绝改写项目 config.toml")
+    else:
+        raise ValueError(f"拒绝改写项目 {name}")
+    try:
+        yield
+    except BaseException:
+        if project_file(root, name) == after:
+            if before is None:
+                local(root, name).unlink()
+            else:
+                with local(root, name).open("xb") as stream:
+                    stream.write(before)
+        raise
 
 
-def exclude_private_files(root, *, creates_policy):
+def exclude_private_files(root, *, created):
     # These machine-specific files may contain previous user commands and paths.
     # Never follow a worktree's .git pointer or edit shared .gitignore rules.
     if not local(root, ".git").is_dir():
@@ -82,8 +104,7 @@ def exclude_private_files(root, *, creates_policy):
         raise ValueError("无法安全更新本地 Git 排除列表")
     existing = path.read_bytes().splitlines() if path.exists() else []
     lines = [b"/.codex/git-guard/", b"/.codex/git-guard-state/", b"/.codex/hooks.json"]
-    if creates_policy:
-        lines.append(b"/.codex/config.toml")
+    lines.extend(b"/" + name.encode() for name in created)
     missing = [rule for rule in lines if rule not in existing]
     if missing:
         with path.open("ab") as stream:
@@ -179,7 +200,7 @@ def snapshot_digests(storage, raw):
     return result
 
 
-def restore_source(storage, token, target, current, before, policy):
+def restore_source(storage, token, target, current, before, files):
     if not re.fullmatch("[0-9a-f]{32}", token):
         raise ValueError("回滚编号无效")
     backup = local(storage, token)
@@ -187,14 +208,19 @@ def restore_source(storage, token, target, current, before, policy):
     if (record["target"] != str(target) or record["installed"] != current
             or record["configured"] != digest(before)):
         raise ValueError("安装目录或钩子配置已变化，拒绝覆盖")
-    restored = policy
-    if "policy" in record:
-        if record["policy"] != digest(policy):
-            raise ValueError("项目 config.toml 已变化，拒绝回滚")
-        if record["previousPolicy"] != record["policy"]:
-            restored = protection.DEFAULT_POLICY if policy is None else None
-            if digest(restored) != record["previousPolicy"]:
-                raise ValueError("项目 config.toml 备份记录不符")
+    restored = files.copy()
+    # Receipts predating rule installation never own a project rules file.
+    for name, key, previous in ((POLICY_PATH, "policy", "previousPolicy"),
+                                (RULES_PATH, "rules", "previousRules")):
+        if key not in record:
+            continue
+        if name not in files or record[key] != digest(files[name]):
+            raise ValueError(f"项目 {name} 已变化，拒绝回滚")
+        if record[previous] != record[key]:
+            template = defaults()[name]
+            restored[name] = template if files[name] is None else None
+            if digest(restored[name]) != record[previous] or files[name] not in (None, template):
+                raise ValueError(f"项目 {name} 备份记录不符")
     package = target if record.get("configOnly") else local(backup, "package")
     saved = read_config(local(backup, "hooks.previous"))
     if record["previous"] != identity(package) or record["original"] != digest(saved):
@@ -204,7 +230,7 @@ def restore_source(storage, token, target, current, before, policy):
     return package if package.exists() else None, saved, restored
 
 
-def replace(target, config, before, after, storage, source, current, policy, desired):
+def replace(target, config, before, after, storage, source, current, files, desired):
     token = uuid.uuid4().hex
     backup = storage / token
     backup.mkdir(mode=0o700)
@@ -230,45 +256,44 @@ def replace(target, config, before, after, storage, source, current, policy, des
     receipt = dict(target=str(target), installed=identity(staged), configured=digest(after),
                    previous=current, original=digest(before), snapshots=snapshot_digests(storage, before))
     if config is not None:
-        receipt.update(configOnly=config_only, previousPolicy=digest(policy), policy=digest(desired))
+        receipt.update(configOnly=config_only,
+                       previousPolicy=digest(files[POLICY_PATH]), policy=digest(desired[POLICY_PATH]),
+                       previousRules=digest(files[RULES_PATH]), rules=digest(desired[RULES_PATH]))
         root = config.parent.parent
-        if protection.project_policy(root) != policy:
-            raise ValueError("安装期间项目 config.toml 已变化")
+        check_files(root, files)
     target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     if identity(target) != current or read_config(config) != before:
         raise ValueError("安装期间目标已变化")
-    updated = policy_updated = False
+    updated = False
     previous = backup / "package"
-    try:
-        if config is not None and policy != desired and desired is not None:
-            change_policy(root, policy, desired)
-            policy_updated = True
-        if current is not None and not config_only:
-            target.rename(previous)
-        if source is not None and not config_only:
-            staged.rename(target)
-        if config is not None and before != after:
-            write_config(config, after, expected=before)
-            updated = True
-        # On uninstall, keep read-only defaults until the other changes succeed.
-        if config is not None and policy != desired and desired is None:
-            change_policy(root, policy, desired)
-            policy_updated = True
-        if config is not None and protection.project_policy(root) != desired:
-            raise ValueError("安装期间项目 config.toml 已变化")
-        (backup / "receipt").write_text(json.dumps(receipt), encoding="utf-8")
-    except BaseException:
-        if source is not None and not config_only and not staged.exists():
-            target.rename(staged)
-        if previous.exists():
-            previous.rename(target)
+    changed = [name for name in files if files[name] != desired[name]]
+    with ExitStack() as changes:
+        for name in changed:
+            if desired[name] is not None:
+                changes.enter_context(change_default(root, name, files[name], desired[name]))
         try:
+            if current is not None and not config_only:
+                target.rename(previous)
+            if source is not None and not config_only:
+                staged.rename(target)
+            if config is not None and before != after:
+                write_config(config, after, expected=before)
+                updated = True
+            # Keep the read-only default in place through all other removals.
+            for name in reversed(changed):
+                if desired[name] is None:
+                    changes.enter_context(change_default(root, name, files[name], None))
+            if config is not None:
+                check_files(root, desired)
+            (backup / "receipt").write_text(json.dumps(receipt), encoding="utf-8")
+        except BaseException:
+            if source is not None and not config_only and not staged.exists():
+                target.rename(staged)
+            if previous.exists():
+                previous.rename(target)
             if updated and read_config(config) == after:
                 write_config(config, before, expected=after)
-        finally:
-            if policy_updated and protection.project_policy(root) == desired:
-                change_policy(root, desired, policy)
-        raise
+            raise
     return token
 
 
@@ -287,24 +312,30 @@ def install(project: Path, *, globally=False, rollback=None):
     storage = local(root, ".codex/git-guard/" + ("global-backups" if globally else "project-backups"))
     verify(ROOT)
     with exclusive(storage):
-        policy = None if globally else protection.project_policy(root)
-        if rollback is None and policy is not None:
-            protection.check_policy(policy)
+        templates = {} if globally else defaults()
+        files = {name: project_file(root, name) for name in templates}
         current = identity(target)
         before = read_config(config)
         if rollback is not None:
-            source, after, desired = restore_source(storage, rollback, target, current, before, policy)
+            source, after, desired = restore_source(storage, rollback, target, current, before, files)
             if target == ROOT and source != target:
                 raise ValueError("请从安装目标之外的发布副本回滚包文件")
         else:
             source = ROOT
-            after = None if globally else prepare_hooks(root, before)
-            desired = policy
+            desired = files.copy()
             if not globally:
-                if policy is None:
-                    desired = protection.DEFAULT_POLICY
-                exclude_private_files(root, creates_policy=policy is None)
-            if (before == after and policy == desired
+                if files[POLICY_PATH] is not None:
+                    protection.check_policy(files[POLICY_PATH])
+                if files[RULES_PATH] not in (None, templates[RULES_PATH]):
+                    raise ValueError(f"{RULES_PATH} 与安装包不同，保留现有规则，请先核对")
+                created = [name for name in files if files[name] is None]
+                for name in created:
+                    desired[name] = templates[name]
+                after = prepare_hooks(root, before)
+                exclude_private_files(root, created=created)
+            else:
+                after = None
+            if (before == after and files == desired
                     and (source == target or current == identity(source, complete=False))):
                 return None
-        return replace(target, config, before, after, storage, source, current, policy, desired)
+        return replace(target, config, before, after, storage, source, current, files, desired)

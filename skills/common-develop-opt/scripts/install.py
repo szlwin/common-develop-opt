@@ -14,7 +14,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     scope = parser.add_mutually_exclusive_group(required=True)
     scope.add_argument("--global", dest="globally", action="store_true", help="install in the user home only")
-    scope.add_argument("--project", type=Path, help="set a read-only default and install project hooks, also for an in-place copy")
+    scope.add_argument("--project", type=Path, help="set read-only defaults, Git deny rules and project hooks, including in-place setups")
     action = parser.add_mutually_exclusive_group()
     action.add_argument("--rollback", metavar="ID", help="restore package and hook configuration from backup")
     action.add_argument("--launch", action="store_true", help="start Codex only after verifying project hooks")
@@ -47,6 +47,7 @@ def main(argv=None):
                 return 0
             print(report["status"], report["message"])
             if not args.rollback:
+                print("项目命令规则会拒绝 git clean（包括预览）等操作。规则文件不能替代沙箱和钩子。")
                 if "codex.readOnlyDefault" in report["checks"]:
                     print("宿主已读取项目只读默认设置。显式沙箱选项可覆盖默认值。")
                 else:

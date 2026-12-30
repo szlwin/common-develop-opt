@@ -45,7 +45,7 @@ python3 -I -B .agents/skills/common-develop-opt/scripts/install.py --project .
 
 Project installation sets a read-only default and disables approval requests for all new Codex sessions that load this project's settings. This also affects sessions that do not invoke the Skill. Explicit sandbox options can override these defaults. An untrusted project may not load them.
 
-The installer verifies the package, backs up the previous installation when replacing it, and merges two project hooks. Save the rollback ID. If the installer exits with code 2, the files are installed but host protection is still unverified. Review both project hooks individually in a new Codex session using `/hooks`. Then run these commands from the target project.
+The installer verifies the package, backs up the previous installation when replacing it, installs project Git deny rules, and merges two project hooks. Save the rollback ID. If the installer exits with code 2, the files are installed but host protection is still unverified. Review both project hooks individually in a new Codex session using `/hooks`. Then run these commands from the target project.
 
 ```bash
 python3 -I -B .agents/skills/common-develop-opt/scripts/wk.py doctor --protection

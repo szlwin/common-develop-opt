@@ -18,6 +18,16 @@ For failures, use [the fault-code index](references/fault-codes.md). Machine
 shapes come from `assets/**/*.schema.json`; implementation authority is listed in
 [the authority map](references/authority-map.json).
 
+## Git cleanup safety
+
+Copying this directory or installing globally grants no host protection.
+For a trusted project run `python3 -I -B scripts/install.py --project "/project/path"`
+from this package. Review both project hooks before trusting them. Project
+installation adds a read-only default and a [Git deny list](hooks/git-guard.rules)
+for Codex clients that load project rules. It also blocks dry-run `git clean`.
+Use `git status --short` for inspection. Literal command prefixes cannot cover
+arbitrary tools or command variants. Use the checked launcher and keep backups.
+
 ## Package Setup
 
 The package is self-contained and has no symbolic links. Distribute the complete

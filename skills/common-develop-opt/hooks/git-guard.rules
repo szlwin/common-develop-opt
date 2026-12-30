@@ -1,0 +1,8 @@
+# Local Codex exec policy. Deny only. No approval, shell command or hook trust.
+# This uses literal prefixes. Use git status for previews, git switch for branches.
+prefix_rule(pattern=[["git", "git.exe"], "clean"], decision="forbidden", justification="Git guard: keep untracked files. Inspect with git status --short.")
+prefix_rule(pattern=[["git", "git.exe"], "reset", ["--hard", "--merge", "--keep"]], decision="forbidden", justification="Git guard: keep worktree changes.")
+prefix_rule(pattern=[["git", "git.exe"], "stash", ["push", "save", "pop", "drop", "clear"]], decision="forbidden", justification="Git guard: keep work and stash entries in place.")
+prefix_rule(pattern=[["git", "git.exe"], "restore", ["--", ".", ":/", "-W", "--worktree", "-SW", "-WS"]], decision="forbidden", justification="Git guard: keep worktree changes.")
+prefix_rule(pattern=[["git", "git.exe"], "checkout", ["--", ".", ":/", "-f", "--force"]], decision="forbidden", justification="Git guard: keep worktree changes.")
+prefix_rule(pattern=[["git", "git.exe"], "switch", ["-f", "--force", "--discard-changes"]], decision="forbidden", justification="Git guard: keep worktree changes.")

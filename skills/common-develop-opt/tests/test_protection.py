@@ -40,6 +40,121 @@ class ProtectionTests(unittest.TestCase):
         with patch.object(guard, "host", return_value="/usr/bin/codex"), patch.object(guard, "query", query):
             return guard.inspect(self.root)["status"]
 
+    def test_managed_rules_are_reversible_and_project_only(self):
+        rules = self.config.parent / "rules/common-develop-opt-git.rules"
+        source = ROOT / "hooks/git-guard.rules"
+        setup.install(self.home, globally=True)
+        self.assertFalse((self.home / ".codex/rules").exists())
+        self.assertFalse(rules.exists())
+        token = self.install()
+        self.assertEqual(source.read_bytes(), rules.read_bytes())
+        self.assertIsNone(self.install())
+        undo = self.install(rollback=token)
+        self.assertFalse(rules.exists())
+        self.install(rollback=undo)
+        self.assertEqual(source.read_bytes(), rules.read_bytes())
+
+    def test_rule_conflict_precedes_package_or_config_changes(self):
+        rules = self.config.parent / "rules/common-develop-opt-git.rules"
+        rules.parent.mkdir(parents=True)
+        rules.write_bytes(b"# personal rules\n")
+        with self.assertRaisesRegex(ValueError, "rules"):
+            self.install()
+        self.assertEqual(b"# personal rules\n", rules.read_bytes())
+        self.assertFalse(self.config.exists())
+        self.assertFalse(self.config.with_name("config.toml").exists())
+        self.assertFalse(self.target.exists())
+
+    def test_preexisting_matching_rules_survive_rollback(self):
+        rules = self.config.parent / "rules/common-develop-opt-git.rules"
+        rules.parent.mkdir(parents=True)
+        rules.write_bytes((ROOT / "hooks/git-guard.rules").read_bytes())
+        other = rules.with_name("personal.rules")
+        other.write_bytes(b"# keep")
+        self.install(rollback=self.install())
+        self.assertEqual((ROOT / "hooks/git-guard.rules").read_bytes(), rules.read_bytes())
+        self.assertEqual(b"# keep", other.read_bytes())
+
+    def test_rules_changed_or_removed_cannot_pass_or_be_overwritten(self):
+        token = self.install()
+        rules = self.config.parent / "rules/common-develop-opt-git.rules"
+        rules.write_bytes(b"# edited")
+        self.assertEqual("BROKEN", self.status())
+        with self.assertRaises(ValueError):
+            self.install(rollback=token)
+        self.assertEqual(b"# edited", rules.read_bytes())
+        rules.unlink()
+        self.assertEqual("BROKEN", self.status())
+        with self.assertRaises(ValueError):
+            self.install(rollback=token)
+
+    def test_rules_without_hooks_do_not_grant_launch(self):
+        self.install()
+        self.config.unlink()
+        self.assertEqual("UNPROTECTED", self.status())
+        with patch.object(subprocess, "call") as start:
+            for write in (False, True):
+                with self.assertRaises(ValueError):
+                    guard.launch(self.root, write=write)
+            start.assert_not_called()
+
+    def test_concurrent_rules_edit_survives_install_failure(self):
+        rules = self.config.parent / "rules/common-develop-opt-git.rules"
+        original = setup.write_config
+        def edit(*args, **kwargs):
+            original(*args, **kwargs)
+            rules.write_bytes(b"# edited")
+        with patch.object(setup, "write_config", edit):
+            with self.assertRaisesRegex(ValueError, "rules"):
+                self.install()
+        self.assertEqual(b"# edited", rules.read_bytes())
+        self.assertFalse(self.config.exists())
+        self.assertFalse(self.config.with_name("config.toml").exists())
+        self.assertFalse(self.target.exists())
+
+    def test_missing_rules_are_repaired_without_granting_host_trust(self):
+        self.install()
+        rules = self.config.parent / "rules/common-develop-opt-git.rules"
+        rules.unlink()
+        self.assertEqual("BROKEN", self.status())
+        self.assertTrue(self.install())
+        self.assertEqual("UNTRUSTED", self.status(trustStatus="untrusted"))
+        self.assertEqual("PROTECTED", self.status())
+
+    def test_hardlinked_rules_are_not_managed(self):
+        rules = self.config.parent / "rules/common-develop-opt-git.rules"
+        rules.parent.mkdir(parents=True)
+        personal = self.home / "personal.rules"
+        original = (ROOT / "hooks/git-guard.rules").read_bytes()
+        personal.write_bytes(original)
+        os.link(personal, rules)
+        with self.assertRaisesRegex(ValueError, "rules"):
+            self.install()
+        self.assertEqual(original, personal.read_bytes())
+        self.assertFalse(self.config.exists())
+
+    def test_rule_file_alone_does_not_authorize_global_or_manual_install(self):
+        rules = self.config.parent / "rules/common-develop-opt-git.rules"
+        rules.parent.mkdir(parents=True)
+        rules.write_bytes((ROOT / "hooks/git-guard.rules").read_bytes())
+        self.assertEqual("UNPROTECTED", self.status())
+        self.assertFalse(self.config.exists())
+
+    def test_existing_rule_file_and_config_are_not_removed_on_upgrade_rollback(self):
+        token = self.install()
+        rules = self.config.parent / "rules/common-develop-opt-git.rules"
+        raw = rules.read_bytes()
+        self.assertEqual(1, len(list(rules.parent.glob("*.rules"))))
+        previous = self.target / "CHANGELOG.md"
+        previous.write_bytes(b"prior version")
+        update = self.install()
+        self.install(rollback=update)
+        self.assertEqual(raw, rules.read_bytes())
+        self.assertTrue(self.config.with_name("config.toml").is_file())
+        self.assertEqual(b"prior version", previous.read_bytes())
+        with self.assertRaises(ValueError):
+            self.install(rollback=token)
+
     def test_host_must_confirm_effective_default(self):
         self.install()
         self.assertEqual("BROKEN", self.status(readonly=False))
@@ -273,6 +388,7 @@ class ProtectionTests(unittest.TestCase):
         self.assertTrue(rules.read_bytes().startswith(b"keep\n"))
         self.assertEqual(1, rules.read_bytes().count(b"/.codex/hooks.json"))
         self.assertEqual(1, rules.read_bytes().count(b"/.codex/config.toml"))
+        self.assertEqual(1, rules.read_bytes().count(b"/.codex/rules/common-develop-opt-git.rules"))
 
     def test_incomplete_and_duplicate_entries_fail_closed(self):
         self.install()

@@ -87,12 +87,17 @@ def local(root: Path, relative: str) -> Path:
 DEFAULT_POLICY = b'sandbox_mode = "read-only"\napproval_policy = "never"\n'
 
 
-def project_policy(root):
-    path = local(root, ".codex/config.toml")
+POLICY_PATH = ".codex/config.toml"
+RULES_PATH = ".codex/rules/common-develop-opt-git.rules"
+RULES = ROOT / "hooks/git-guard.rules"
+
+
+def project_file(root, name):
+    path = local(root, name)
     if not path.exists():
         return None
     if not stat.S_ISREG(path.stat().st_mode) or path.stat().st_nlink != 1:
-        raise ValueError("config.toml 必须是独立普通文件")
+        raise ValueError(f"{name} 必须是独立普通文件")
     return path.read_bytes()
 
 
@@ -237,7 +242,8 @@ def query(cli: str, root: Path) -> tuple[list, bool]:
 
 
 def inspect(project: Path) -> dict:
-    result = {"status": "BROKEN", "projectRoot": str(project), "checks": []}
+    result = {"status": "BROKEN", "projectRoot": str(project), "checks": [],
+              "rulesFile": "UNCHECKED"}
 
     def passed(name):
         result["checks"].append(name)
@@ -265,9 +271,16 @@ def inspect(project: Path) -> dict:
                    for e in EVENTS for g in groups.get(e, []) for h in g["hooks"]):
             result.update(status="UNPROTECTED", message="未配置项目保护，请运行项目安装")
             return result
-        policy = project_policy(root)
+        policy = project_file(root, POLICY_PATH)
         check_policy(policy)
         passed("project.readOnlyDefault")
+        rules = project_file(root, RULES_PATH)
+        result["rulesFile"] = "MISSING" if rules is None else "MISMATCH"
+        if rules != RULES.read_bytes():
+            raise ValueError(f"{RULES_PATH} 缺失或内容不符，请核对后重新安装")
+        # A matching file does not prove an arbitrary client loaded the policy.
+        result["rulesFile"] = "MATCHED"
+        passed("project.rulesFile")
         expected = definitions(root)
         passed("snapshot")
         for event in EVENTS:
@@ -304,7 +317,8 @@ def inspect(project: Path) -> dict:
             passed(name + ".trusted")
         if not readonly:
             raise ValueError("宿主未确认项目默认只读且禁止提权，请核对项目配置和权限配置")
-        if (project_policy(root) != policy or local(root, ".codex/hooks.json").read_bytes() != raw
+        if (project_file(root, POLICY_PATH) != policy or project_file(root, RULES_PATH) != rules
+                or local(root, ".codex/hooks.json").read_bytes() != raw
                 or definitions(root) != expected
                 or verify(local(root, ".agents/skills/common-develop-opt")) != package):
             raise ValueError("检查期间安装或配置已变化")

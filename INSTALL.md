@@ -22,7 +22,7 @@ python3 -I -B .agents/skills/common-develop-opt/scripts/install.py --project .
 
 Project installation sets a read-only default and disables approval requests for all new Codex sessions that load this project's settings. This also affects sessions that do not invoke the Skill. Explicit sandbox options can override these defaults. An untrusted project may not load them.
 
-The installer verifies the package, backs up the previous installation when replacing it, and merges two project hooks. Save the rollback ID. If the installer exits with code 2, the files are installed but host protection is still unverified. Review both project hooks individually in a new Codex session using `/hooks`. Then run these commands from the target project.
+The installer verifies the package, backs up the previous installation when replacing it, installs project Git deny rules, and merges two project hooks. Save the rollback ID. If the installer exits with code 2, the files are installed but host protection is still unverified. Review both project hooks individually in a new Codex session using `/hooks`. Then run these commands from the target project.
 
 ```bash
 python3 -I -B .agents/skills/common-develop-opt/scripts/wk.py doctor --protection
@@ -110,6 +110,14 @@ sandbox_mode = "read-only"
 approval_policy = "never"
 ```
 
+The project installer places [Git deny rules](skills/common-develop-opt/hooks/git-guard.rules)
+at `.codex/rules/common-develop-opt-git.rules`. If that file differs, installation
+stops without replacing it. A Codex client loading these project rules can reject
+matching Git prefixes even without trusted hooks. All direct `git clean` calls
+are denied, including dry runs. Use `git status --short` for inspection.
+Rules do not prevent a prompt reaching the model or cover every flag order,
+alias, wrapper, script or file tool. A file match does not confirm enforcement.
+
 The project installer creates a read-only copy under `.codex/git-guard/` and
 preserves unrelated handlers in `.codex/hooks.json`. Before trusting
 `UserPromptSubmit` and `PreToolUse`, check the project source, interpreter,
@@ -125,7 +133,7 @@ CLI 0.180.0-alpha.5.1. Other versions must be validated before enabling them.
 It uses `--ask-for-approval never` and accepts no passthrough arguments.
 
 Keep machine-specific hooks, permits and backups out of version control.
-For a regular Git directory the installer adds three local hook exclusion rules. It also excludes `/.codex/config.toml` when creating that file.
+For a regular Git directory the installer adds three local hook exclusion rules. It also excludes the project configuration and rules file when it creates them.
 Check previously tracked files and linked worktrees separately.
 
 The prompt hook rejects recognized cleanup requests before model dispatch,
@@ -219,8 +227,7 @@ python3 -I -B skills/common-develop-opt/scripts/install.py --global --rollback I
 ```
 
 Rollback checks the package, hook configuration and project settings for
-later edits. It removes only an unchanged default settings file that the
-installer created. Existing user settings remain in place. For an in-place
+later edits. It removes only unchanged defaults and rules it created. Existing user settings remain in place. For an in-place
 setup, the same installed script can undo that setup without moving itself. It restores
 the previous package and project configuration, including their absence
 before a first install. Local exclusion rules, script snapshots and backup
