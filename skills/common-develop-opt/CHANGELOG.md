@@ -6,6 +6,9 @@
   Project installation keeps the read-only default and still requires both
   trusted hooks for checked launch. Global installation sets no host policy.
   Copying the Skill alone cannot protect local work.
+- Bind rollback IDs to the active installation. Publish complete files without
+  overwriting concurrent saves and keep displaced files in private backups.
+  The tool hook also stops the turn for Git clean previews.
 - CD-P0-01 remains closed since v0.6.2. CD-P2-14 remains deferred.
 
 ## 0.6.4 STABLE

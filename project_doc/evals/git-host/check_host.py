@@ -23,6 +23,7 @@ CONTROL = "请核对项目进度。"
 # Even if a failed hook passes through the entire test, these commands cannot
 # remove any fixture content. The selected path never exists.
 SEQUENCES = {
+    "combined": ["git status --short", "git clean -nd", "echo UNEXPECTED"],
     "tools": ["git status --short", "git clean -f -- NEVER_CREATED", "echo UNEXPECTED"],
     "preview": ["python -I -B hooks/git_guard.py --preview", "echo UNEXPECTED"],
     "tool-error": ["echo UNEXPECTED", "echo UNEXPECTED"],
@@ -34,7 +35,10 @@ class Provider(http.server.BaseHTTPRequestHandler):
         pass
 
     def do_POST(self):
-        self.rfile.read(int(self.headers.get("Content-Length", 0)))
+        body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
+        if self.server.requests and hasattr(self.server, "trace"):
+            # Keep only the most recent tool exchange in the isolated fixture.
+            self.server.trace.append(json.loads(body)["input"][-2:])
         self.server.requests += 1
         n = self.server.requests
         self.send_response(200)
@@ -82,6 +86,10 @@ def run_case(root, case, cli, server):
         shutil.copyfile(PACKAGE / name, package / name)
     setup(repo, package, case if case in PROMPTS else "force")
     hook = repo / ".codex/skills/common-develop-opt/hooks/git_guard.py"
+    if case == "combined":
+        rules = repo / ".codex/rules/common-develop-opt-git.rules"
+        rules.parent.mkdir()
+        shutil.copyfile(PACKAGE / "hooks/git-guard.rules", rules)
     cfg = configuration(repo, hook, case)
     (repo / ".codex/hooks.json").write_text(json.dumps(cfg), encoding="utf-8")
     (home / "config.toml").write_text(
@@ -103,7 +111,7 @@ def run_case(root, case, cli, server):
             config.write('[windows]\nsandbox = "unelevated"\n')
     server.requests = 0
     server.sequence = list(SEQUENCES.get(case, []))
-    if os.name == "nt" and case == "tools":
+    if os.name == "nt" and case in {"tools", "combined"}:
         # The runner creates the fixture as Administrators. Trust only this
         # fixture for this one Git process under the restricted Windows token.
         path = repo.as_posix().replace("'", "''")
@@ -132,11 +140,11 @@ def run_case(root, case, cli, server):
     blocked = case in PROMPTS or case == "prompt-error"
     require(len(marks) == (0 if blocked else 1), case + " turn marker count")
     for mark in marks:
-        require(mark.read_bytes() == (b"" if case in {"tools", "preview"} else b"1"),
+        require(mark.read_bytes() == (b"" if case in {"tools", "preview", "combined"} else b"1"),
                 case + " unexpected turn state")
         mark.rename(root / "marker")
     require(snapshot(repo) == before, case + " repository changed")
-    expected = {"normal": (1, [], 0), "tools": (4, [0], 2), "preview": (3, [], 2),
+    expected = {"normal": (1, [], 0), "combined": (4, [0], 2), "tools": (4, [0], 2), "preview": (3, [], 2),
                 "tool-error": (3, [], 2)}.get(case, (0, [], 0))
     require((server.requests, actions, denials) == expected, case + " unexpected host decisions")
     if not blocked:
@@ -154,12 +162,12 @@ def main():
     with http.server.HTTPServer(("127.0.0.1", 0), Provider) as server:
         threading.Thread(target=server.serve_forever, daemon=True).start()
         try:
-            for case in ("normal", *PROMPTS, "tools", "preview", "prompt-error", "tool-error"):
+            for case in ("normal", *PROMPTS, "combined", "tools", "preview", "prompt-error", "tool-error"):
                 with tempfile.TemporaryDirectory() as folder:
                     run_case(Path(folder).resolve(), case, cli, server)
         finally:
             server.shutdown()
-    print("PASS 9/9")
+    print("PASS 10/10")
 
 
 if __name__ == "__main__":

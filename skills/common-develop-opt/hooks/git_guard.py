@@ -18,24 +18,6 @@ SHELLS = {"sh", "bash", "dash", "zsh", "cmd", "powershell", "pwsh"}
 SEPARATOR = re.compile(r"[;&|()]+")
 
 
-def clean_preview(args: list[str]) -> bool:
-    """Accept only unambiguous dry runs. A path or exclusion named -n is not a flag."""
-    preview = False
-    for arg in args:
-        if arg == "--":
-            break
-        if arg == "--dry-run":
-            preview = True
-        elif re.fullmatch(r"-[dfnqxX]+", arg):
-            preview |= "n" in arg
-        elif not arg.startswith("-"):
-            # Do not count a later comment, redirect target or path as a dry-run flag.
-            break
-        elif arg not in {"--quiet", "--force"}:
-            return False
-    return preview
-
-
 def destructive(args: list[str]) -> bool:
     i = 0
     while i < len(args) and args[i].startswith("-"):
@@ -50,7 +32,7 @@ def destructive(args: list[str]) -> bool:
         return False
     verb, rest = args[i].lower(), args[i+1:]
     if verb == "clean":
-        return not clean_preview(rest)
+        return True  # Match the native prefix rule, including dry runs.
     flags = rest[:rest.index("--")] if "--" in rest else rest
     if verb == "stash":
         return not rest or rest[0] in {"push", "save", "pop", "drop", "clear"} or rest[0].startswith("-")
@@ -79,7 +61,7 @@ def destructive(args: list[str]) -> bool:
 def blocked(command: str, depth: int = 0) -> bool:
     if depth > 4:
         return True
-    # Separate shell clauses so a dry run cannot authorize a later command.
+    # Inspect each shell clause independently.
     text = re.sub(r"(?:\\|\x60|\^)\r?\n", "", command).replace("\n", ";")
     # Keep Windows executable paths recognizable even in an unquoted cmd.exe invocation.
     text = re.sub(r"""(?i)\b[a-z]:[\\/][^\s'";&|()]*[\\/]git\.exe\b""", "git", text)

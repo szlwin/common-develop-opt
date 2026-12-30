@@ -112,6 +112,161 @@ class ProtectionTests(unittest.TestCase):
         self.assertFalse(self.config.with_name("config.toml").exists())
         self.assertFalse(self.target.exists())
 
+    def test_stale_installation_cannot_claim_identical_user_rules(self):
+        first = self.install()
+        self.install(rollback=first)
+        rules = self.root / guard.RULES_PATH
+        rules.write_bytes(guard.RULES.read_bytes())
+        second = self.install()
+        with self.assertRaisesRegex(ValueError, "编号"):
+            self.install(rollback=first)
+        self.install(rollback=second)
+        self.assertEqual(guard.RULES.read_bytes(), rules.read_bytes())
+
+    def test_last_moment_edit_survives_rollback_and_failure_cleanup(self):
+        rules = self.root / guard.RULES_PATH
+        rename = Path.rename
+
+        def edit(path, destination):
+            if path == rules:
+                path.write_bytes(b"# saved just before removal")
+            return rename(path, destination)
+
+        with patch.object(Path, "rename", edit), patch.object(setup, "write_config", side_effect=OSError):
+            with self.assertRaisesRegex(ValueError, "rules"):
+                self.install()
+        self.assertEqual(b"# saved just before removal", rules.read_bytes())
+        rules.unlink()
+        token = self.install()
+        with patch.object(Path, "rename", edit):
+            with self.assertRaisesRegex(ValueError, "rules"):
+                self.install(rollback=token)
+        self.assertEqual(b"# saved just before removal", rules.read_bytes())
+        self.assertTrue(self.config.exists())
+        self.assertTrue(self.target.exists())
+
+    def test_conflicting_save_preserves_both_files(self):
+        token = self.install()
+        policy = self.root / guard.POLICY_PATH
+        rename = Path.rename
+        moved = []
+
+        def edit(path, destination):
+            if path != policy:
+                return rename(path, destination)
+            path.write_bytes(b"first edit")
+            moved.append(rename(path, destination))
+            path.write_bytes(b"second edit")
+            return moved[-1]
+
+        with patch.object(Path, "rename", edit), self.assertRaisesRegex(ValueError, "恢复冲突"):
+            self.install(rollback=token)
+        self.assertEqual(b"first edit", moved[0].read_bytes())
+        self.assertEqual(b"second edit", policy.read_bytes())
+        self.assertTrue((self.root / guard.RULES_PATH).exists())
+
+    def test_partial_write_never_publishes_truncated_rules(self):
+        write = Path.write_bytes
+        raw = guard.RULES.read_bytes()
+
+        def partial(path, data):
+            if data == raw:
+                write(path, data[:8])
+                raise OSError("interrupted")
+            return write(path, data)
+
+        with patch.object(Path, "write_bytes", partial), self.assertRaisesRegex(OSError, "interrupted"):
+            self.install()
+        self.assertFalse((self.root / guard.RULES_PATH).exists())
+        self.assertFalse((self.root / guard.POLICY_PATH).exists())
+        self.assertTrue(self.install())
+        self.assertEqual(raw, (self.root / guard.RULES_PATH).read_bytes())
+
+    def test_publication_does_not_replace_a_concurrent_save(self):
+        rules = self.root / guard.RULES_PATH
+        link = os.link
+
+        def create(source, destination):
+            if destination == rules:
+                rules.write_bytes(b"new user file")
+            link(source, destination)
+
+        with patch.object(os, "link", create), self.assertRaises(FileExistsError):
+            self.install()
+        self.assertEqual(b"new user file", rules.read_bytes())
+        self.assertFalse((self.root / guard.POLICY_PATH).exists())
+
+    def test_unsupported_links_leave_existing_hooks_in_place(self):
+        for name, data in setup.defaults().items():
+            path = self.root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(data)
+        raw = b'{"hooks":{"Stop":[]}}'
+        self.config.write_bytes(raw)
+        inode = self.config.stat().st_ino
+        with patch.object(os, "link", side_effect=OSError), self.assertRaisesRegex(OSError, "硬链接"):
+            self.install()
+        self.assertEqual(raw, self.config.read_bytes())
+        self.assertEqual(inode, self.config.stat().st_ino)
+        self.assertFalse(self.target.exists())
+
+    def test_publication_retries_transient_unlink_failure(self):
+        rules = self.root / guard.RULES_PATH
+        unlink = Path.unlink
+        failed = []
+
+        def interrupt(path, **kwargs):
+            if not failed and rules.exists() and path.samefile(rules):
+                failed.append(path)
+                raise PermissionError("busy")
+            return unlink(path, **kwargs)
+
+        with patch.object(Path, "unlink", interrupt):
+            token = self.install()
+        self.assertEqual(1, len(failed))
+        self.assertFalse(failed[0].exists())
+        self.assertEqual(1, rules.stat().st_nlink)
+        self.assertIsNone(self.install())
+        self.install(rollback=token)
+        self.assertFalse(rules.exists())
+
+    def test_hook_cleanup_conflict_reports_staging_and_original_backup(self):
+        self.config.parent.mkdir()
+        original = b'{"hooks":{"Stop":[]}}'
+        self.config.write_bytes(original)
+        unlink = Path.unlink
+        busy = []
+
+        def interrupt(path, **kwargs):
+            if self.config.exists() and path.samefile(self.config):
+                busy.append(path)
+                raise PermissionError("busy")
+            return unlink(path, **kwargs)
+
+        with patch.object(Path, "unlink", interrupt), self.assertRaises(ValueError) as caught:
+            self.install()
+        self.assertEqual(3, len(busy))
+        self.assertIn(str(busy[0]), str(caught.exception))
+        self.assertIn(str(self.config), str(caught.exception))
+        saved = Path(str(caught.exception).split("保留的备份 ")[-1])
+        self.assertEqual(original, saved.read_bytes())
+        self.assertTrue(self.config.samefile(busy[0]))
+
+    def test_undo_upgrade_then_initial_install_redoes_only_last_step(self):
+        first = self.install()
+        original = self.config.read_bytes()
+        with patch.object(setup, "prepare_hooks", return_value=original + b"\n"):
+            upgrade = self.install()
+        redo_upgrade = self.install(rollback=upgrade)
+        self.assertEqual(original, self.config.read_bytes())
+        redo_first = self.install(rollback=first)
+        self.assertFalse(self.config.exists())
+        self.install(rollback=redo_first)
+        with self.assertRaisesRegex(ValueError, "编号"):
+            self.install(rollback=redo_upgrade)
+        self.assertEqual(original, self.config.read_bytes())
+        self.assertEqual("PROTECTED", self.status())
+
     def test_missing_rules_are_repaired_without_granting_host_trust(self):
         self.install()
         rules = self.config.parent / "rules/common-develop-opt-git.rules"

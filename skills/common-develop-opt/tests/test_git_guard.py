@@ -188,6 +188,9 @@ class GitGuardTests(unittest.TestCase):
             'powershell -Command "git clean -fd"', r'& "C:\Program Files\Git\bin\git.exe" clean -fd',
             "git checkout main.py", "git checkout .", "git checkout -- main.py", "git checkout HEAD -- .",
             "git switch --discard-changes main", "git restore --worktree main.py",
+            "git clean -nd >preview.txt", "git clean -nd # preview", "git clean -n draft.txt",
+            "git clean -nd", "git clean -dnx", "git clean -d --dry-run -- draft.txt",
+            "git -C repo clean --dry-run", "git clean -nfd",
             "git restore .", "git checkout -f main", "git reset --hard\n git status",
         ):
             with self.subTest(command=command):
@@ -198,9 +201,7 @@ class GitGuardTests(unittest.TestCase):
             "git apply --check", "git stash show", "mv old.txt new.txt",
             r"Move-Item draft.txt .\saved\draft.txt -Force",
             "git status --short --untracked-files=all", "git diff --cached --stat",
-            "git clean -nd >preview.txt", "git clean -nd # preview", "git clean -n draft.txt",
-            "git clean -nd", "git clean -dnx", "git clean -d --dry-run -- draft.txt",
-            "git -C repo clean --dry-run", "git clean -nfd", "git checkout -b topic",
+            "git checkout -b topic",
             "git switch topic", "git add main.py", "git commit -m 'describe git clean -fd'",
             "git push origin main", "rg -n 'git reset --hard' docs", "python3 -m unittest",
             "git log --oneline", "git stash list", "git hash-object -- main.py",

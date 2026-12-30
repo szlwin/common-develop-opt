@@ -9,7 +9,6 @@ import re
 import shlex
 import shutil
 import stat
-import tempfile
 import uuid
 
 from . import protection
@@ -38,23 +37,74 @@ def read_config(path):
     return path.read_bytes()
 
 
-def write_config(path, raw, *, expected):
-    def check():
-        if read_config(local(path.parent.parent, ".codex/hooks.json")) != expected:
-            raise ValueError("钩子配置被其他进程改动，保留现有内容")
+def publish(staged, path):
+    # link creates a complete file only if the destination is still vacant.
+    os.link(staged, path)
+    for attempt in range(3):
+        try:
+            staged.unlink(missing_ok=True)
+            return
+        except OSError as error:
+            if attempt == 2:
+                raise OSError(f"已写入 {path}，无法移除暂存链接 {staged}") from error
 
-    if raw is None:
-        check()
-        path.unlink()
-        return
-    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as stream:
-        temp = Path(stream.name)
-        stream.write(raw)
+
+def check_publication(backup):
+    """Fail before displacing a user's hooks on filesystems without hard links."""
+    probe = backup / "link-test"
+    probe.touch(mode=0o600, exist_ok=False)
     try:
-        check()
-        os.replace(temp, path)
-    finally:
-        temp.unlink(missing_ok=True)
+        publish(probe, backup / "link-result")
+    except OSError as error:
+        raise OSError(f"无法安全发布项目配置，请核对硬链接支持及目录权限 {backup}") from error
+    (backup / "link-result").unlink()
+
+
+def take_file(root, name, expected, backup):
+    """Keep the actual displaced inode, including edits through late writers."""
+    path = local(root, name)
+    saved = backup / uuid.uuid4().hex
+    path.rename(saved)
+    try:
+        if project_file(backup, saved.name) != expected:
+            raise ValueError(f"项目 {name} 已变化，拒绝覆盖")
+        return saved
+    except BaseException:
+        restore_file(root, name, saved)
+        raise
+
+
+def restore_file(root, name, saved):
+    try:
+        project_file(saved.parent, saved.name)  # reject links and special files
+        publish(saved, local(root, name))
+    except (ValueError, OSError) as error:
+        raise ValueError(f"项目 {name} 恢复冲突，请核对保留的备份 {saved}") from error
+
+
+def change_file(root, name, raw, *, expected, backup):
+    check_files(root, {name: expected})
+    staged = backup / uuid.uuid4().hex
+    if raw is not None:
+        staged.touch(mode=0o600, exist_ok=False)
+        if staged.write_bytes(raw) != len(raw) or staged.read_bytes() != raw:
+            raise OSError(f"未能完整写入 {name}")
+    saved = take_file(root, name, expected, backup) if expected is not None else None
+    try:
+        if raw is not None:
+            publish(staged, local(root, name))
+    except BaseException as error:
+        if saved is not None:
+            try:
+                restore_file(root, name, saved)
+            except ValueError as conflict:
+                raise ValueError(f"{error}。{conflict}") from conflict
+        raise
+    return saved
+
+
+def write_config(path, raw, *, expected, backup):
+    change_file(path.parent.parent, ".codex/hooks.json", raw, expected=expected, backup=backup)
 
 
 def defaults():
@@ -68,28 +118,21 @@ def check_files(root, expected):
 
 
 @contextmanager
-def change_default(root, name, before, after):
+def change_default(root, name, before, after, backup):
     """Create or remove only our exact default. Keep later edits on failure."""
-    check_files(root, {name: before})
-    path = local(root, name)
     template = defaults()[name]
-    if before is None and after == template:
-        path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-        with local(root, name).open("xb") as stream:
-            stream.write(after)
-    elif before == template and after is None:
-        path.unlink()
-    else:
+    if (before, after) not in ((None, template), (template, None)):
         raise ValueError(f"拒绝改写项目 {name}")
+    path = local(root, name)
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    saved = change_file(root, name, after, expected=before, backup=backup)
     try:
         yield
     except BaseException:
-        if project_file(root, name) == after:
-            if before is None:
-                local(root, name).unlink()
-            else:
-                with local(root, name).open("xb") as stream:
-                    stream.write(before)
+        if saved is not None:
+            restore_file(root, name, saved)
+        elif project_file(root, name) == after:
+            take_file(root, name, after, backup)
         raise
 
 
@@ -200,11 +243,23 @@ def snapshot_digests(storage, raw):
     return result
 
 
+def generation(storage):
+    path = local(storage, "generation")
+    if not path.exists():
+        return None, None
+    state = json.loads(path.read_bytes())
+    return state["active"], state["undo"]
+
+
 def restore_source(storage, token, target, current, before, files):
     if not re.fullmatch("[0-9a-f]{32}", token):
         raise ValueError("回滚编号无效")
     backup = local(storage, token)
     record = json.loads(local(backup, "receipt").read_bytes())
+    active, undo = generation(storage)
+    # Pre-generation receipts can be used after unwinding all newer installs.
+    if token not in (active, undo) and (active is not None or "parent" in record or "rules" in record):
+        raise ValueError("回滚编号与当前安装记录不符")
     if (record["target"] != str(target) or record["installed"] != current
             or record["configured"] != digest(before)):
         raise ValueError("安装目录或钩子配置已变化，拒绝覆盖")
@@ -227,10 +282,10 @@ def restore_source(storage, token, target, current, before, files):
         raise ValueError("备份内容与记录不一致")
     if record.get("snapshots", {}) != snapshot_digests(storage, saved):
         raise ValueError("无法确认旧钩子副本，拒绝恢复")
-    return package if package.exists() else None, saved, restored
+    return package if package.exists() else None, saved, restored, record.get("parent")
 
 
-def replace(target, config, before, after, storage, source, current, files, desired):
+def replace(target, config, before, after, storage, source, current, files, desired, *, rollback, parent):
     token = uuid.uuid4().hex
     backup = storage / token
     backup.mkdir(mode=0o700)
@@ -253,7 +308,7 @@ def replace(target, config, before, after, storage, source, current, files, desi
             shutil.copytree(source, staged)
         if source != ROOT and identity(staged) != identity(source):
             raise ValueError("安装副本验证失败")
-    receipt = dict(target=str(target), installed=identity(staged), configured=digest(after),
+    receipt = dict(parent=generation(storage)[0], target=str(target), installed=identity(staged), configured=digest(after),
                    previous=current, original=digest(before), snapshots=snapshot_digests(storage, before))
     if config is not None:
         receipt.update(configOnly=config_only,
@@ -261,6 +316,7 @@ def replace(target, config, before, after, storage, source, current, files, desi
                        previousRules=digest(files[RULES_PATH]), rules=digest(desired[RULES_PATH]))
         root = config.parent.parent
         check_files(root, files)
+        check_publication(backup)
     target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     if identity(target) != current or read_config(config) != before:
         raise ValueError("安装期间目标已变化")
@@ -270,29 +326,35 @@ def replace(target, config, before, after, storage, source, current, files, desi
     with ExitStack() as changes:
         for name in changed:
             if desired[name] is not None:
-                changes.enter_context(change_default(root, name, files[name], desired[name]))
+                changes.enter_context(change_default(root, name, files[name], desired[name], backup))
         try:
             if current is not None and not config_only:
                 target.rename(previous)
             if source is not None and not config_only:
                 staged.rename(target)
             if config is not None and before != after:
-                write_config(config, after, expected=before)
+                write_config(config, after, expected=before, backup=backup)
                 updated = True
             # Keep the read-only default in place through all other removals.
             for name in reversed(changed):
                 if desired[name] is None:
-                    changes.enter_context(change_default(root, name, files[name], None))
+                    changes.enter_context(change_default(root, name, files[name], None, backup))
             if config is not None:
                 check_files(root, desired)
+            if read_config(config) != after:
+                raise ValueError("钩子配置被其他进程改动，保留现有内容")
             (backup / "receipt").write_text(json.dumps(receipt), encoding="utf-8")
+            state = dict(active=parent if rollback else token, undo=token if rollback else None)
+            pending = backup / "generation.next"
+            pending.write_text(json.dumps(state), encoding="utf-8")
+            os.replace(pending, local(storage, "generation"))
         except BaseException:
             if source is not None and not config_only and not staged.exists():
                 target.rename(staged)
             if previous.exists():
                 previous.rename(target)
             if updated and read_config(config) == after:
-                write_config(config, before, expected=after)
+                write_config(config, before, expected=after, backup=backup)
             raise
     return token
 
@@ -317,11 +379,12 @@ def install(project: Path, *, globally=False, rollback=None):
         current = identity(target)
         before = read_config(config)
         if rollback is not None:
-            source, after, desired = restore_source(storage, rollback, target, current, before, files)
+            source, after, desired, parent = restore_source(storage, rollback, target, current, before, files)
             if target == ROOT and source != target:
                 raise ValueError("请从安装目标之外的发布副本回滚包文件")
         else:
             source = ROOT
+            parent = None
             desired = files.copy()
             if not globally:
                 if files[POLICY_PATH] is not None:
@@ -338,4 +401,5 @@ def install(project: Path, *, globally=False, rollback=None):
             if (before == after and files == desired
                     and (source == target or current == identity(source, complete=False))):
                 return None
-        return replace(target, config, before, after, storage, source, current, files, desired)
+        return replace(target, config, before, after, storage, source, current, files, desired,
+                       rollback=rollback, parent=parent)

@@ -219,7 +219,16 @@ directory. A failed replacement attempts to restore the earlier files.
 Identical installations leave the current package in place.
 
 To roll back, use the installation ID printed for the change. Run from an
-external release copy with the same project or global scope.
+external copy of the installer that issued the ID or a compatible newer
+version, with the same project or global scope. Undo changes in reverse
+order. Only the most recent rollback can be undone with its returned ID.
+After multiple rollbacks, reinstall any additional versions you need.
+An ID from a different installation cannot claim identical files.
+The v0.6.4 installer does not understand project rules and can report
+success while leaving a newer rule active. After rollback, check that
+`.codex/rules/common-develop-opt-git.rules` matches its pre-install state.
+Keep any pre-existing file. If ownership is unclear, inspect the backups
+before changing the rule.
 
 ```bash
 python3 -I -B skills/common-develop-opt/scripts/install.py --project "/path/to/project" --rollback ID
@@ -231,7 +240,10 @@ later edits. It removes only unchanged defaults and rules it created. Existing u
 setup, the same installed script can undo that setup without moving itself. It restores
 the previous package and project configuration, including their absence
 before a first install. Local exclusion rules, script snapshots and backup
-history remain in place. Keep the backups under `.codex/git-guard/` private.
+history remain in place. Project installation requires hard links within
+the local configuration storage. If a concurrent save prevents recovery,
+compare the current file with the backup path reported by the installer.
+Keep the backups under `.codex/git-guard/` private.
 A `RESTORED` result confirms file recovery only. Use the matching reviewed release to recheck the hooks. A different release cannot start the session.
 
 Restart or refresh the Agent environment after updating so Skill discovery reloads `SKILL.md` and `agents/openai.yaml`.

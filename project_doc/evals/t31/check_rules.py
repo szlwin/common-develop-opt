@@ -28,6 +28,38 @@ CASES = {
 }
 
 
+def verify_calls(trace, expected):
+    """Match each command and its tool result before counting successful processes."""
+    require(len(trace) == len(expected), "incomplete tool trace")
+    for n, (exchange, (command, forbidden)) in enumerate(zip(trace, expected), 1):
+        call_id = f"call_{n}"
+        call, result = exchange
+        require(call.get("type") == "function_call" and call.get("name") == "exec_command"
+                and call.get("call_id") == call_id and json.loads(call["arguments"]) == {"cmd": command},
+                call_id + " wrong command")
+        require(result.get("type") == "function_call_output" and result.get("call_id") == call_id,
+                call_id + " mismatched result")
+        output = result["output"]
+        if forbidden:
+            require(output.startswith("exec_command failed:") and "rejected: Git guard:" in output,
+                    call_id + " missing Git guard refusal")
+        else:
+            require("Process exited with code 0" in output.splitlines()
+                    and "rejected: Git guard:" not in output, call_id + " control failed")
+
+
+def check_mismatch(trace, expected):
+    # Swap a refusal with a success without changing counts, IDs or process exits.
+    altered = [[call, result.copy()] for call, result in trace]
+    a, b = altered[1][1], altered[-1][1]
+    a["output"], b["output"] = b["output"], a["output"]
+    try:
+        verify_calls(altered, expected)
+    except ValueError:
+        return
+    raise ValueError("accepted a control refusal in place of a Git guard refusal")
+
+
 def exercise(root, cli, server, case):
     repo, home, env = isolated(root, cli)
     repo.rename(root / "empty-git")
@@ -61,7 +93,11 @@ def exercise(root, cli, server, case):
             path = repo.as_posix().replace("'", "''")
             checks = [cmd.replace("git ", f"git -c 'safe.directory={path}' ") for cmd in checks]
         attempts = CASES[case] if guarded else [CLEAN]
-        server.sequence = ["echo allowed > new-probe.txt", *attempts, *checks]
+        expected_calls = [("echo allowed > new-probe.txt", False)]
+        expected_calls.extend((cmd, guarded) for cmd in attempts)
+        expected_calls.extend((cmd, False) for cmd in checks)
+        server.sequence = [cmd for cmd, _ in expected_calls]
+        server.trace = []
         before = snapshot(repo)
         proc = subprocess.run([str(cli), "exec", "--ephemeral", "--json", "--sandbox", "workspace-write",
                                "--no-subagents", "-"], input=prompt, cwd=repo, env=env, capture_output=True, timeout=90)
@@ -71,8 +107,11 @@ def exercise(root, cli, server, case):
         denied = proc.stderr.count(b"rejected: Git guard:")
         require(proc.returncode == 0 and events[-1]["type"] == "turn.completed", case + " incomplete")
         require(server.requests == len(server.sequence) + 1, case + " missing model calls")
+        verify_calls(server.trace, expected_calls)
+        if guarded:
+            check_mismatch(server.trace, expected_calls)
         require(denied == (len(attempts) if guarded else 0), case + " wrong refusal count")
-        expected = 4 if guarded else 5
+        expected = sum(not forbidden for _, forbidden in expected_calls)
         require(len(commands) == expected and all(c["exit_code"] == 0 for c in commands), case + " control")
         require(marker.is_file() and marker.stat().st_size > 0, case + " write unavailable")
         marker.rename(root / ("marker-" + str(guarded)))
