@@ -82,6 +82,32 @@ def local(root: Path, relative: str) -> Path:
     return path
 
 
+# A copied Skill cannot set the host sandbox. Project installation adds a
+# conservative default even before either hook has been trusted.
+DEFAULT_POLICY = b'sandbox_mode = "read-only"\napproval_policy = "never"\n'
+
+
+def project_policy(root):
+    path = local(root, ".codex/config.toml")
+    if not path.exists():
+        return None
+    if not stat.S_ISREG(path.stat().st_mode) or path.stat().st_nlink != 1:
+        raise ValueError("config.toml 必须是独立普通文件")
+    return path.read_bytes()
+
+
+def check_policy(raw):
+    # Accept a narrow, unambiguous top-level prefix on all supported Python
+    # versions. Never parse arbitrary TOML with a substring or rewrite it.
+    if raw is None:
+        raise ValueError("缺少项目 .codex/config.toml，只读默认设置未生效")
+    lines = (line.strip() for line in raw.split(b"\n")
+             if line.strip() and not line.lstrip().startswith(b"#"))
+    if {next(lines, None), next(lines, None)} != set(DEFAULT_POLICY.splitlines()):
+        raise ValueError('请核对 .codex/config.toml，开头两行需为 sandbox_mode = "read-only" '
+                         '和 approval_policy = "never"。安装器不会改写现有配置。')
+
+
 def decode(raw: bytes) -> dict:
     def distinct(items):
         result = {}
@@ -154,7 +180,13 @@ def host(root: Path) -> str:
     return str(cli)
 
 
-def query(cli: str, root: Path) -> list:
+def read_only_default(config):
+    return (isinstance(config, dict) and config.get("sandbox_mode") == "read-only"
+            and config.get("approval_policy") == "never"
+            and config.get("default_permissions") is None)
+
+
+def query(cli: str, root: Path) -> tuple[list, bool]:
     """Read a fresh app-server view. Keep stdin open until the asynchronous reply."""
     replies = Queue()
     deadline = time.monotonic() + 12
@@ -194,7 +226,9 @@ def query(cli: str, root: Path) -> list:
             data = call(2, "hooks/list", cwds=[str(root)])["data"]
             if len(data) != 1 or Path(data[0]["cwd"]).resolve() != root or data[0]["errors"] != []:
                 raise ValueError("宿主返回了其他项目或配置错误")
-            return data[0]["hooks"]
+            # Never log or persist unrelated user settings from the host.
+            config = call(3, "config/read", cwd=str(root), includeLayers=False)["config"]
+            return data[0]["hooks"], read_only_default(config)
         finally:
             if proc.poll() is None:
                 proc.kill()
@@ -231,6 +265,9 @@ def inspect(project: Path) -> dict:
                    for e in EVENTS for g in groups.get(e, []) for h in g["hooks"]):
             result.update(status="UNPROTECTED", message="未配置项目保护，请运行项目安装")
             return result
+        policy = project_policy(root)
+        check_policy(policy)
+        passed("project.readOnlyDefault")
         expected = definitions(root)
         passed("snapshot")
         for event in EVENTS:
@@ -248,7 +285,9 @@ def inspect(project: Path) -> dict:
         passed("state")
         cli = host(root)
         passed("codex")
-        hooks = query(cli, root)
+        hooks, readonly = query(cli, root)
+        if readonly:
+            passed("codex.readOnlyDefault")
         for event in EVENTS:
             name = event[0].lower() + event[1:]
             handler = expected[event][0]["hooks"][0]
@@ -263,10 +302,13 @@ def inspect(project: Path) -> dict:
                     or rows[0].get("handlerType") != "command" or rows[0].get("timeoutSec") != 10):
                 raise ValueError(f"宿主中的 {event} 已禁用或配置不符")
             passed(name + ".trusted")
-        if (local(root, ".codex/hooks.json").read_bytes() != raw or definitions(root) != expected
+        if not readonly:
+            raise ValueError("宿主未确认项目默认只读且禁止提权，请核对项目配置和权限配置")
+        if (project_policy(root) != policy or local(root, ".codex/hooks.json").read_bytes() != raw
+                or definitions(root) != expected
                 or verify(local(root, ".agents/skills/common-develop-opt")) != package):
             raise ValueError("检查期间安装或配置已变化")
-        result.update(status="PROTECTED", cli=cli, message="项目两项钩子已受信任并启用")
+        result.update(status="PROTECTED", cli=cli, message="项目默认只读，两项钩子已受信任并启用")
     except (OSError, ValueError, KeyError, TypeError, AttributeError, RuntimeError,
             subprocess.SubprocessError) as error:
         result["message"] = f"保护检查失败，请核对安装及宿主配置。{error}"

@@ -14,7 +14,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     scope = parser.add_mutually_exclusive_group(required=True)
     scope.add_argument("--global", dest="globally", action="store_true", help="install in the user home only")
-    scope.add_argument("--project", type=Path, help="existing project directory")
+    scope.add_argument("--project", type=Path, help="set a read-only default and install project hooks, also for an in-place copy")
     action = parser.add_mutually_exclusive_group()
     action.add_argument("--rollback", metavar="ID", help="restore package and hook configuration from backup")
     action.add_argument("--launch", action="store_true", help="start Codex only after verifying project hooks")
@@ -38,12 +38,19 @@ def main(argv=None):
             print("RESTORED 文件已恢复，保护状态另行检查。")
         if args.globally:
             print("仅处理全局 Skill，未配置任何项目的保护。")
+            if not args.rollback:
+                print("UNPROTECTED 全局安装不限制项目写入。请从已审查的副本运行 install.py --project 项目路径。")
         else:
             report = protection.inspect(root)
             if args.rollback and report.get("reason") == "VERSION_MISMATCH":
                 print("保护尚未验证，请使用恢复版本对应的已审查工具重新检查。")
                 return 0
             print(report["status"], report["message"])
+            if not args.rollback:
+                if "codex.readOnlyDefault" in report["checks"]:
+                    print("宿主已读取项目只读默认设置。显式沙箱选项可覆盖默认值。")
+                else:
+                    print("宿主尚未确认只读默认设置，请勿在可写会话中清理。")
             if report["status"] == "BROKEN":
                 return 2
             if report["status"] != "PROTECTED" and not args.rollback:

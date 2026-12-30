@@ -91,9 +91,22 @@ common-develop-opt/
 python3 -I -B skills/common-develop-opt/scripts/install.py --project "/path/to/project"
 ```
 
+**已经手动复制到项目的用户**，确认来源可信后，可在目标项目根目录直接补齐保护。下方命令保留现有包文件，与上面的安装命令二选一。
+
+```bash
+python3 -I -B .agents/skills/common-develop-opt/scripts/install.py --project .
+```
+
+项目安装为该项目的新 Codex 会话设置默认只读，并关闭提权申请。这个设置影响加载项目配置的所有新会话，包括没有使用本 Skill 的会话。若已有 `.codex/config.toml`，安装器不改写文件。请核对以下两行是否为文件开头的前两项，保留其他配置。遇到冲突或不确定时先停止，避免添加重复键。
+
+```toml
+sandbox_mode = "read-only"
+approval_policy = "never"
+```
+
 安装器先核对清单，再把 Skill 放到项目的 `.agents/skills/common-develop-opt/`。同时生成只读脚本副本，向 `.codex/hooks.json` 加入两项保护钩子，保留其他钩子。保存输出的回滚编号。
 
-**首次看到 `UNTRUSTED`，表示文件已就位，保护还没生效。** 在目标项目打开新 Codex 会话，用 `/hooks` 核对来源、Python、脚本路径和参数，逐项信任 `UserPromptSubmit` 与 `PreToolUse`。关闭该会话，在目标项目终端执行以下命令。
+**首次看到 `UNTRUSTED`，表示文件已就位，钩子尚未生效。** 即使宿主已确认只读默认值，也不能据此开放写入。在目标项目打开新 Codex 会话，用 `/hooks` 核对来源、Python、脚本路径和参数，逐项信任 `UserPromptSubmit` 与 `PreToolUse`。关闭该会话，在目标项目终端执行以下命令。
 
 ```bash
 python3 -I -B .agents/skills/common-develop-opt/scripts/wk.py doctor --protection
@@ -104,7 +117,7 @@ python3 -I -B .agents/skills/common-develop-opt/scripts/install.py --project . -
 
 | 检查结果 | 怎么处理 |
 |---|---|
-| `PROTECTED` | 项目钩子已启用并受信任。继续使用受控入口。 |
+| `PROTECTED` | 宿主确认默认只读且两项钩子已启用并受信任。继续使用受控入口。 |
 | `UNPROTECTED` | 缺少项目安装副本或保护配置。仅有旧钩子时也需完成项目安装。 |
 | `UNTRUSTED` | 宿主未确认信任。检查项目是否受信任，再在 `/hooks` 核对两项。 |
 | `BROKEN` | 检查包和脚本是否一致、解释器路径、CLI 版本、配置及状态目录权限。修复后重新检查。 |
@@ -332,6 +345,8 @@ Runtime Contract 统一定义阶段、权限、命令、副作用和模式组合
 
 **仅复制 Skill 或全局安装不能阻止模型删除文件。** 在可写沙箱的强制清理实测中，模型收到阻断结果后仍继续执行，删除了模拟草稿。请勿在有未保存工作的可写会话里测试这类请求。
 
+只有在宿主信任项目并加载项目配置时，默认只读设置才会生效。直接指定可写沙箱、忽略项目配置或沿用旧会话，都可能绕开这个默认值。需要写入时，请先确认 `PROTECTED`，再通过受控入口加 `--write` 启动。
+
 只需查看哪些内容会丢失时，在目标项目直接运行只读预检，无需启动模型或配置钩子。
 
 ```bash
@@ -342,7 +357,7 @@ python3 -I -B .agents/skills/common-develop-opt/hooks/git_guard.py --preview
 
 **只在目标项目启用宿主保护。** 使用[项目安装](#项目安装推荐)。当前受控启动只接受已验证的 Codex CLI 0.180.0-alpha.5.1。修改解释器或升级脚本后，重新运行项目安装，核对两项信任状态。安装器不会自动授予信任。需要撤回更新时，按[回滚步骤](INSTALL.md#update)使用安装时保存的编号。
 
-普通 Git 仓库会在本机 `.git/info/exclude` 追加三个保护路径。已跟踪的文件不受忽略规则影响。使用 Git worktree 或其他布局时请自行核对，避免提交本机配置、脚本、许可和备份。
+普通 Git 仓库会在本机 `.git/info/exclude` 追加三个保护路径。新建项目配置时还会排除 `/.codex/config.toml`，回滚后本机排除规则仍保留。已跟踪的文件不受忽略规则影响。使用 Git worktree 或其他布局时请自行核对，避免提交本机配置、脚本、许可和备份。
 
 | 发生什么 | 宿主动作 |
 |---|---|

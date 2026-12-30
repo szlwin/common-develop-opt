@@ -14,7 +14,15 @@ Run from a reviewed checkout or release copy, outside the destination. Use the s
 python3 -I -B skills/common-develop-opt/scripts/install.py --project "/path/to/project"
 ```
 
-The installer verifies the package, backs up the previous installation, and merges two project hooks. Save the rollback ID. If the installer exits with code 2, the files are installed but host protection is still unverified. Review both project hooks individually in a new Codex session using `/hooks`. Then run these commands from the target project.
+Already copied a reviewed package to `.agents/skills/common-develop-opt`? Run this from the project root instead. It configures protection in place without replacing the package.
+
+```bash
+python3 -I -B .agents/skills/common-develop-opt/scripts/install.py --project .
+```
+
+Project installation sets a read-only default and disables approval requests for all new Codex sessions that load this project's settings. This also affects sessions that do not invoke the Skill. Explicit sandbox options can override these defaults. An untrusted project may not load them.
+
+The installer verifies the package, backs up the previous installation when replacing it, and merges two project hooks. Save the rollback ID. If the installer exits with code 2, the files are installed but host protection is still unverified. Review both project hooks individually in a new Codex session using `/hooks`. Then run these commands from the target project.
 
 ```bash
 python3 -I -B .agents/skills/common-develop-opt/scripts/wk.py doctor --protection
@@ -29,7 +37,7 @@ The launcher verifies both hooks again before starting a read-only session. Add 
 python3 -I -B skills/common-develop-opt/scripts/install.py --global
 ```
 
-Global installation leaves project hooks unchanged. The installer preserves an existing alias to the same user's `.agents/skills/common-develop-opt`. Use project installation for each project you want to protect.
+Global installation and copying alone do not restrict project writes or register hooks. The installer preserves an existing alias to the same user's `.agents/skills/common-develop-opt`. Use project installation for each project you want to protect.
 
 After installation, invoke the Skill as `$common-develop-opt`. Do not copy `skills/common-develop/` (the legacy package), repository README files, or repository Git metadata into the installed package.
 
@@ -92,15 +100,24 @@ It does not back up files or prevent subsequent writes.
 python3 -I -B .agents/skills/common-develop-opt/hooks/git_guard.py --preview
 ```
 
-Global installation and manual copying do not register project hooks. The
-project installer creates a read-only copy under `.codex/git-guard/` and
+The installer creates `.codex/config.toml` only if absent. For an existing
+file, the first two nonblank, noncomment lines must be the following two
+settings in either order, formatted as shown. Keep any other settings below
+them. Resolve conflicts manually before installing. Never duplicate keys.
+
+```toml
+sandbox_mode = "read-only"
+approval_policy = "never"
+```
+
+The project installer creates a read-only copy under `.codex/git-guard/` and
 preserves unrelated handlers in `.codex/hooks.json`. Before trusting
 `UserPromptSubmit` and `PreToolUse`, check the project source, interpreter,
 script, state directory and arguments. Hooks can run outside the sandbox.
 Never grant trust to an unreviewed checkout.
 
 `wk doctor --protection` checks the manifest, script, configuration, state
-directory and the host's live hook list. It returns zero only for `PROTECTED`.
+directory, the host's live hook list and effective read-only defaults. It returns zero only for `PROTECTED`.
 `UNPROTECTED` means the project package or its hook configuration is missing. For `UNTRUSTED`, check
 project trust and review the hooks. For `BROKEN`, fix any reported integrity,
 permission, interpreter or host errors. The checked launcher requires Codex
@@ -108,7 +125,7 @@ CLI 0.180.0-alpha.5.1. Other versions must be validated before enabling them.
 It uses `--ask-for-approval never` and accepts no passthrough arguments.
 
 Keep machine-specific hooks, permits and backups out of version control.
-For a regular Git directory the installer adds three local exclusion rules.
+For a regular Git directory the installer adds three local hook exclusion rules. It also excludes `/.codex/config.toml` when creating that file.
 Check previously tracked files and linked worktrees separately.
 
 The prompt hook rejects recognized cleanup requests before model dispatch,
@@ -201,7 +218,10 @@ python3 -I -B skills/common-develop-opt/scripts/install.py --project "/path/to/p
 python3 -I -B skills/common-develop-opt/scripts/install.py --global --rollback ID
 ```
 
-Rollback refuses to overwrite later package or hook changes. It restores
+Rollback checks the package, hook configuration and project settings for
+later edits. It removes only an unchanged default settings file that the
+installer created. Existing user settings remain in place. For an in-place
+setup, the same installed script can undo that setup without moving itself. It restores
 the previous package and project configuration, including their absence
 before a first install. Local exclusion rules, script snapshots and backup
 history remain in place. Keep the backups under `.codex/git-guard/` private.

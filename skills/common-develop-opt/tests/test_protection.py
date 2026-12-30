@@ -1,5 +1,6 @@
 """No real user config, approvals, model requests or destructive Git commands."""
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -25,7 +26,7 @@ class ProtectionTests(unittest.TestCase):
     def install(self, **kw):
         return setup.install(self.root, **kw)
 
-    def status(self, **fields):
+    def status(self, *, readonly=True, **fields):
         def query(cli, root):
             hooks = [dict(eventName=event[0].lower() + event[1:], source="project",
                           sourcePath=str(self.config), enabled=True, trustStatus="trusted",
@@ -35,9 +36,113 @@ class ProtectionTests(unittest.TestCase):
                      if event in guard.EVENTS]
             if hooks:
                 hooks[0].update(fields)
-            return hooks
+            return hooks, readonly
         with patch.object(guard, "host", return_value="/usr/bin/codex"), patch.object(guard, "query", query):
             return guard.inspect(self.root)["status"]
+
+    def test_host_must_confirm_effective_default(self):
+        self.install()
+        self.assertEqual("BROKEN", self.status(readonly=False))
+        safe = dict(sandbox_mode="read-only", approval_policy="never")
+        self.assertTrue(guard.read_only_default(safe))
+        for value in (None, {}, dict(safe, sandbox_mode="workspace-write"),
+                      dict(safe, approval_policy="on-request"), dict(safe, default_permissions="other")):
+            self.assertFalse(guard.read_only_default(value))
+
+    def test_custom_codex_home_never_receives_project_policy(self):
+        with patch.dict(os.environ, CODEX_HOME=str(self.config.parent)):
+            with self.assertRaisesRegex(ValueError, "CODEX_HOME"):
+                self.install()
+        self.assertFalse(self.config.parent.exists())
+
+    def test_default_policy_is_project_only_and_reversible(self):
+        policy = self.config.with_name("config.toml")
+        token = self.install()
+        original = policy.read_bytes()
+        self.assertIn(b'sandbox_mode = "read-only"', original)
+        self.assertIn(b'approval_policy = "never"', original)
+        self.assertFalse((self.home / ".codex/config.toml").exists())
+        self.assertIsNone(self.install())
+        undo = self.install(rollback=token)
+        self.assertFalse(policy.exists())
+        self.install(rollback=undo)
+        self.assertEqual(original, policy.read_bytes())
+
+    def test_conflicting_policy_refuses_before_install(self):
+        self.config.parent.mkdir()
+        policy = self.config.with_name("config.toml")
+        for raw in (b'sandbox_mode="workspace-write"', b'# sandbox_mode = "read-only"', b''):
+            policy.write_bytes(raw)
+            with self.assertRaisesRegex(ValueError, "config.toml"):
+                self.install()
+            self.assertEqual(raw, policy.read_bytes())
+            self.assertFalse(self.target.exists())
+            self.assertFalse(self.config.exists())
+
+    def test_preexisting_policy_is_preserved_on_rollback(self):
+        self.config.parent.mkdir()
+        policy = self.config.with_name("config.toml")
+        raw = b'sandbox_mode = "read-only"\napproval_policy = "never"\nmodel = "local"\n'
+        policy.write_bytes(raw)
+        self.install(rollback=self.install())
+        self.assertEqual(raw, policy.read_bytes())
+
+    def test_policy_drift_invalidates_launch_and_rollback(self):
+        token = self.install()
+        policy = self.config.with_name("config.toml")
+        raw = b'sandbox_mode = "workspace-write"\n'
+        policy.write_bytes(raw)
+        self.assertEqual("BROKEN", self.status())
+        with self.assertRaises(ValueError):
+            self.install(rollback=token)
+        self.assertEqual(raw, policy.read_bytes())
+        policy.unlink()
+        self.assertNotEqual("PROTECTED", self.status())
+
+    def test_manual_copy_can_enable_and_undo_protection_in_place(self):
+        import shutil
+        shutil.copytree(ROOT, self.target)
+        entry = self.target / "SKILL.md"
+        inode = entry.stat().st_ino
+        with patch.object(setup, "ROOT", self.target):
+            token = self.install()
+            self.assertEqual("PROTECTED", self.status())
+            self.assertIsNone(self.install())
+            self.install(rollback=token)
+        self.assertEqual(inode, entry.stat().st_ino)
+        self.assertFalse(self.config.exists())
+        self.assertFalse(self.config.with_name("config.toml").exists())
+
+    def test_policy_edit_during_hook_write_is_preserved(self):
+        policy = self.config.with_name("config.toml")
+        original = setup.write_config
+
+        def edit(*args, **kwargs):
+            original(*args, **kwargs)
+            policy.write_bytes(b"keep")
+
+        with patch.object(setup, "write_config", edit):
+            with self.assertRaisesRegex(ValueError, "config.toml"):
+                self.install()
+        self.assertEqual(b"keep", policy.read_bytes())
+        self.assertFalse(self.config.exists())
+        self.assertFalse(self.target.exists())
+
+    def test_policy_creation_does_not_overwrite_concurrent_file(self):
+        policy = self.config.with_name("config.toml")
+        original = setup.prepare_hooks
+
+        def edit(*args):
+            result = original(*args)
+            policy.write_bytes(b"keep")
+            return result
+
+        with patch.object(setup, "prepare_hooks", edit):
+            with self.assertRaises(ValueError):
+                self.install()
+        self.assertEqual(b"keep", policy.read_bytes())
+        self.assertFalse(self.target.exists())
+        self.assertFalse(self.config.exists())
 
     def test_doctor_without_configuration_has_no_side_effects(self):
         result = subprocess.run([sys.executable, str(ROOT / "scripts/wk.py"), "doctor",
@@ -110,6 +215,7 @@ class ProtectionTests(unittest.TestCase):
             with self.assertRaises(PermissionError):
                 self.install()
         self.assertEqual(b"old", (self.target / "SKILL.md").read_bytes())
+        self.assertFalse(self.config.with_name("config.toml").exists())
         self.assertFalse(self.config.exists())
 
     def test_rollback_first_install_preserves_unrelated_state_and_can_be_undone(self):
@@ -166,6 +272,7 @@ class ProtectionTests(unittest.TestCase):
         self.install()
         self.assertTrue(rules.read_bytes().startswith(b"keep\n"))
         self.assertEqual(1, rules.read_bytes().count(b"/.codex/hooks.json"))
+        self.assertEqual(1, rules.read_bytes().count(b"/.codex/config.toml"))
 
     def test_incomplete_and_duplicate_entries_fail_closed(self):
         self.install()
@@ -237,7 +344,7 @@ class ProtectionTests(unittest.TestCase):
             return [dict(eventName=e[0].lower() + e[1:], source="project",
                          sourcePath=str(self.config), enabled=True, trustStatus="trusted",
                          handlerType="command", timeoutSec=10, **{"async": False},
-                         command=g[0]["hooks"][0]["command"]) for e, g in expected.items()]
+                         command=g[0]["hooks"][0]["command"]) for e, g in expected.items()], True
 
         with patch.object(guard, "host", return_value="codex"), patch.object(guard, "query", query):
             self.assertEqual("BROKEN", guard.inspect(self.root)["status"])

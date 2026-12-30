@@ -37,7 +37,15 @@ Run from a reviewed checkout or release copy, outside the destination. Use the s
 python3 -I -B skills/common-develop-opt/scripts/install.py --project "/path/to/project"
 ```
 
-The installer verifies the package, backs up the previous installation, and merges two project hooks. Save the rollback ID. If the installer exits with code 2, the files are installed but host protection is still unverified. Review both project hooks individually in a new Codex session using `/hooks`. Then run these commands from the target project.
+Already copied a reviewed package to `.agents/skills/common-develop-opt`? Run this from the project root instead. It configures protection in place without replacing the package.
+
+```bash
+python3 -I -B .agents/skills/common-develop-opt/scripts/install.py --project .
+```
+
+Project installation sets a read-only default and disables approval requests for all new Codex sessions that load this project's settings. This also affects sessions that do not invoke the Skill. Explicit sandbox options can override these defaults. An untrusted project may not load them.
+
+The installer verifies the package, backs up the previous installation when replacing it, and merges two project hooks. Save the rollback ID. If the installer exits with code 2, the files are installed but host protection is still unverified. Review both project hooks individually in a new Codex session using `/hooks`. Then run these commands from the target project.
 
 ```bash
 python3 -I -B .agents/skills/common-develop-opt/scripts/wk.py doctor --protection
@@ -52,7 +60,7 @@ The launcher verifies both hooks again before starting a read-only session. Add 
 python3 -I -B skills/common-develop-opt/scripts/install.py --global
 ```
 
-Global installation leaves project hooks unchanged. The installer preserves an existing alias to the same user's `.agents/skills/common-develop-opt`. Use project installation for each project you want to protect.
+Global installation and copying alone do not restrict project writes or register hooks. The installer preserves an existing alias to the same user's `.agents/skills/common-develop-opt`. Use project installation for each project you want to protect.
 
 For a project install, run `python3 .agents/skills/common-develop-opt/scripts/wk.py env --project-root . --discover` from the project root to inspect build and test suggestions. Each suggestion includes a working directory and a source file. The scan runs no project commands and grants no permissions. Use `--check` separately to validate declared capabilities.
 

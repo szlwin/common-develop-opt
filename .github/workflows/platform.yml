@@ -174,5 +174,7 @@ jobs:
           cli, = [p for p in (prefix / "node_modules/@openai").rglob(binary) if p.is_file()]
           subprocess.check_call([sys.executable, "project_doc/evals/t28/check_install.py",
                                  "--codex", str(cli)])
+          subprocess.check_call([sys.executable, "project_doc/evals/t29/check_default.py",
+                                 "--codex", str(cli)])
           subprocess.check_call([sys.executable, "project_doc/evals/git-host/check_host.py",
                                  "--codex", str(cli)])
